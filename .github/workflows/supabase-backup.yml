@@ -17,6 +17,10 @@ on:
         description: Re-encrypt the original operations backup
         type: boolean
         default: false
+      restore_original:
+        description: Restore the re-encrypted operations backup into the isolated verification project
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,7 +28,7 @@ permissions:
 
 jobs:
   backup:
-    if: ${{ inputs.verify_original != true && inputs.compare_password != true && inputs.reencrypt_original != true }}
+    if: ${{ inputs.verify_original != true && inputs.compare_password != true && inputs.reencrypt_original != true && inputs.restore_original != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -73,7 +77,7 @@ jobs:
           retention-days: 30
 
   verify-original:
-    if: ${{ inputs.verify_original == true && inputs.compare_password != true && inputs.reencrypt_original != true }}
+    if: ${{ inputs.verify_original == true && inputs.compare_password != true && inputs.reencrypt_original != true && inputs.restore_original != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -115,7 +119,7 @@ jobs:
           echo "Decryption and catalog inspection succeeded."
 
   compare-password:
-    if: ${{ inputs.compare_password == true && inputs.verify_original != true && inputs.reencrypt_original != true }}
+    if: ${{ inputs.compare_password == true && inputs.verify_original != true && inputs.reencrypt_original != true && inputs.restore_original != true }}
     runs-on: ubuntu-latest
     environment: operations
     steps:
@@ -135,7 +139,7 @@ jobs:
           fi
 
   reencrypt-original:
-    if: ${{ inputs.reencrypt_original == true && inputs.verify_original != true && inputs.compare_password != true }}
+    if: ${{ inputs.reencrypt_original == true && inputs.verify_original != true && inputs.compare_password != true && inputs.restore_original != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: operations
@@ -183,3 +187,110 @@ jobs:
             backup/operations-reencrypted.dump.enc.sha256
           if-no-files-found: error
           retention-days: 30
+
+  restore-original:
+    if: ${{ inputs.restore_original == true && inputs.verify_original != true && inputs.compare_password != true && inputs.reencrypt_original != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: operations
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17
+      - name: Download re-encrypted operations backup
+        uses: actions/download-artifact@v4
+        with:
+          name: vnc-erp-operations-reencrypted-original
+          run-id: 45761935973
+          github-token: ${{ github.token }}
+          path: backup
+      - name: Validate isolated restore target
+        env:
+          DR_DATABASE_CONNECTION_STRING: ${{ secrets.DR_DATABASE_CONNECTION_STRING }}
+        run: |
+          set -euo pipefail
+          test -n "$DR_DATABASE_CONNECTION_STRING"
+          node <<'NODE'
+          const connection = process.env.DR_DATABASE_CONNECTION_STRING;
+          const expected = 'xjgtcwnnvlwoqazfosly';
+          let target;
+          try {
+            target = new URL(connection);
+          } catch {
+            throw new Error('DR_DATABASE_CONNECTION_STRING must be a PostgreSQL URL.');
+          }
+          const parameters = [...target.searchParams];
+          if (target.protocol !== 'postgresql:' ||
+              target.hostname !== 'aws-1-us-east-1.pooler.supabase.com' ||
+              target.port !== '5432' ||
+              decodeURIComponent(target.username) !== `postgres.${expected}` ||
+              target.pathname !== '/postgres' ||
+              target.hash ||
+              parameters.length !== 1 ||
+              parameters[0][0] !== 'sslmode' ||
+              parameters[0][1] !== 'require') {
+            throw new Error(`Restore target is not the isolated Supabase project ${expected}.`);
+          }
+          console.log(`Confirmed isolated restore target ${expected}.`);
+          NODE
+          public_tables="$(psql "$DR_DATABASE_CONNECTION_STRING" \
+            --no-psqlrc --tuples-only --no-align --set=ON_ERROR_STOP=1 \
+            --command="SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE';")"
+          test "$public_tables" -eq 0 || {
+            echo "Refusing to restore into a non-empty public schema."
+            exit 1
+          }
+      - name: Restore and validate backup
+        env:
+          DR_DATABASE_CONNECTION_STRING: ${{ secrets.DR_DATABASE_CONNECTION_STRING }}
+          BACKUP_CONFIRMATION_PASSWORD: ${{ secrets.BACKUP_CONFIRMATION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DR_DATABASE_CONNECTION_STRING"
+          test -n "$BACKUP_CONFIRMATION_PASSWORD"
+          cd backup
+          sha256sum --check operations-reencrypted.dump.enc.sha256
+          openssl enc -d -aes-256-cbc -pbkdf2 \
+            -in operations-reencrypted.dump.enc \
+            -pass env:BACKUP_CONFIRMATION_PASSWORD \
+            | pg_restore --clean --if-exists --exit-on-error --no-owner --no-acl \
+                --dbname="$DR_DATABASE_CONNECTION_STRING"
+          psql "$DR_DATABASE_CONNECTION_STRING" --no-psqlrc \
+            --set=ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (
+              SELECT 1
+              FROM information_schema.tables
+              WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            ) THEN
+              RAISE EXCEPTION 'Restore produced no public tables';
+            END IF;
+
+            IF EXISTS (
+              SELECT 1
+              FROM pg_class AS c
+              JOIN pg_namespace AS n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relkind = 'r'
+                AND NOT c.relrowsecurity
+            ) THEN
+              RAISE EXCEPTION 'Restore contains public tables without RLS';
+            END IF;
+          END
+          $$;
+          SELECT format(
+            'SELECT %L AS table_name, count(*) AS row_count FROM %I.%I;',
+            table_name,
+            table_schema,
+            table_name
+          )
+          FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+          ORDER BY table_name
+          \gexec
+          SQL
