@@ -257,7 +257,7 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 \
             -in operations-reencrypted.dump.enc \
             -pass env:BACKUP_CONFIRMATION_PASSWORD \
-            | pg_restore --clean --if-exists --exit-on-error --no-owner --no-acl \
+            | pg_restore --schema=public --single-transaction --exit-on-error --no-owner --no-acl \
                 --dbname="$DR_DATABASE_CONNECTION_STRING"
           psql "$DR_DATABASE_CONNECTION_STRING" --no-psqlrc \
             --set=ON_ERROR_STOP=1 <<'SQL'
