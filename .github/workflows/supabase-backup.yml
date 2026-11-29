@@ -223,7 +223,7 @@ jobs:
           retention-days: 30
 
   restore-original:
-    if: ${{ inputs.restore_original == true && inputs.verify_original != true && inputs.compare_password != true && inputs.reencrypt_original != true }}
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: operations
@@ -397,3 +397,94 @@ jobs:
               active { rows++ }
               END { if (active) exit 1 }
             '
+
+  restore-latest:
+    if: ${{ inputs.restore_original == true && inputs.verify_original != true && inputs.compare_password != true && inputs.reencrypt_original != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: operations
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17
+      - name: Download verified operations backup
+        uses: actions/download-artifact@v4
+        with:
+          name: vnc-erp-operations-20261129T051457Z.dump.enc
+          run-id: 46228283850
+          github-token: ${{ github.token }}
+          path: latest-backup
+      - name: Restore only the isolated project
+        env:
+          DR_DATABASE_CONNECTION_STRING: ${{ secrets.DR_DATABASE_CONNECTION_STRING }}
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$DR_DATABASE_CONNECTION_STRING"
+          test -n "$BACKUP_ENCRYPTION_PASSWORD"
+          node <<'NODE'
+          const target = new URL(process.env.DR_DATABASE_CONNECTION_STRING);
+          const parameters = [...target.searchParams];
+          if (target.protocol !== 'postgresql:' ||
+              target.hostname !== 'aws-1-us-east-1.pooler.supabase.com' ||
+              target.port !== '5432' ||
+              decodeURIComponent(target.username) !== 'postgres.xjgtcwnnvlwoqazfosly' ||
+              target.pathname !== '/postgres' || target.hash ||
+              parameters.length !== 1 || parameters[0][0] !== 'sslmode' ||
+              parameters[0][1] !== 'require') {
+            throw new Error('Refusing to restore: target is not the isolated project.');
+          }
+          NODE
+          cd latest-backup
+          backup='vnc-erp-operations-20261129T051457Z.dump.enc'
+          sha256sum --check "${backup}.sha256"
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$backup" \
+            -pass env:BACKUP_ENCRYPTION_PASSWORD | pg_restore --list > /dev/null
+          for action in ROLLBACK COMMIT; do
+          {
+            printf '%s\n' 'BEGIN;' 'SET LOCAL session_replication_role = replica;'
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM auth.users) <> 0 OR
+               (SELECT count(*) FROM auth.mfa_factors) <> 0 OR
+               (SELECT count(*) FROM auth.identities) <> 0 OR
+               EXISTS (SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE n.nspname = 'public') THEN
+              RAISE EXCEPTION 'Isolated target is not safe to replace';
+            END IF;
+          END $$;
+          DROP SCHEMA public CASCADE;
+          CREATE SCHEMA public;
+          SQL
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$backup" -pass env:BACKUP_ENCRYPTION_PASSWORD \
+              | pg_restore --data-only --schema=auth --table=users --table=identities --table=mfa_factors --file=- || exit 1
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$backup" -pass env:BACKUP_ENCRYPTION_PASSWORD \
+              | pg_restore --schema=public --no-owner --no-acl --file=- || exit 1
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM auth.users) <> 1 OR
+               (SELECT count(*) FROM auth.identities) <> 1 OR
+               (SELECT count(*) FROM auth.mfa_factors WHERE status = 'verified') <> 1 OR
+               NOT EXISTS (SELECT 1 FROM public.user_profiles p JOIN auth.users u ON p.auth_id = u.id) OR
+               EXISTS (SELECT 1 FROM auth.identities i LEFT JOIN auth.users u ON u.id = i.user_id WHERE u.id IS NULL) OR
+               EXISTS (SELECT 1 FROM auth.mfa_factors f LEFT JOIN auth.users u ON u.id = f.user_id WHERE u.id IS NULL) OR
+               EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity) THEN
+              RAISE EXCEPTION 'Restored data failed validation';
+            END IF;
+          END $$;
+          SQL
+            printf '%s;\n' "$action"
+          } | psql "$DR_DATABASE_CONNECTION_STRING" --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --set=VERBOSITY=sqlstate > /dev/null 2> "$RUNNER_TEMP/restore-error.log" || {
+            echo 'Restore failed; the database transaction was rolled back. Details withheld to protect account data.'
+            grep -E '^ERROR:  [0-9A-Z]{5}$' "$RUNNER_TEMP/restore-error.log" || true
+            rm -f "$RUNNER_TEMP/restore-error.log"
+            exit 1
+          }
+          done
+          rm -f "$RUNNER_TEMP/restore-error.log"
+          echo 'Isolated restore committed and database checks passed.'
