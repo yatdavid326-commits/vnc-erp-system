@@ -3,6 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { ACCESS_TOKEN_COOKIE } from '@/lib/auth/sessionCookies';
 
 export async function POST(request: NextRequest) {
+  if (process.env.ERP_DISABLE_MFA === 'true') {
+    return NextResponse.json({ error: 'La configuración de MFA está deshabilitada.' }, { status: 403 });
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const token = request.headers.get('authorization')?.startsWith('Bearer ')

@@ -10,6 +10,8 @@ import { useToast } from '@/components/notifications/ToastProvider';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ActionButton from '@/components/common/ActionButton';
 import { Pencil, Trash2 } from 'lucide-react';
+import { useAuthStore } from '@/hooks';
+import EmployeeAccountManager from '@/components/employees/EmployeeAccountManager';
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
@@ -27,6 +29,7 @@ interface Empleado {
 
 export default function EmpleadosPage() {
   const { showToast } = useToast();
+  const { user } = useAuthStore();
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -235,6 +238,7 @@ export default function EmpleadosPage() {
                 Guardar
               </button>
             </form>
+            {editingId && user?.role === 'admin' && <EmployeeAccountManager key={editingId} employeeId={editingId} />}
           </div>
         )}
 
