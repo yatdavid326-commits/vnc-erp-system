@@ -127,7 +127,7 @@ jobs:
           cd backup
           openssl enc -d -aes-256-cbc -pbkdf2 \
             -in "$BACKUP_NAME" -pass env:BACKUP_ENCRYPTION_PASSWORD \
-            | pg_restore --data-only --schema=public \
+            | pg_restore --data-only --schema=public --file=- \
                 --table=modules --table=signin_attempts --table=user_modules --table=user_profiles \
             | awk '
               /^COPY public\.(modules|signin_attempts|user_modules|user_profiles) / {
