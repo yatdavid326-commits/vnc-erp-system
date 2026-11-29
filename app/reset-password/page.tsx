@@ -14,6 +14,9 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [recoveryPending, setRecoveryPending] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -29,16 +32,21 @@ export default function ResetPasswordPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          code
-            ? { code, password }
-            : { token_hash: tokenHash, password }
+          recoveryPending
+            ? { resume: true, password, ...(mfaCode ? { mfa_code: mfaCode } : {}) }
+            : code
+              ? { code, password }
+              : { token_hash: tokenHash, password }
         ),
       });
       const data = await response.json();
+      if (data.recoveryPending) setRecoveryPending(true);
+      if (data.mfaRequired) setMfaRequired(true);
       if (!response.ok) {
         setError(data.error || 'No se pudo restablecer la contraseña.');
         return;
       }
+      if (data.mfaRequired) return;
       setMessage(data.message);
     } catch {
       setError('No se pudo restablecer la contraseña.');
@@ -90,9 +98,25 @@ export default function ResetPasswordPage() {
               required
             />
           </label>
+          {mfaRequired && (
+            <label htmlFor="recovery-mfa-code" className="block text-sm font-medium text-gray-700">
+              Código de autenticador
+              <input
+                id="recovery-mfa-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(event) => setMfaCode(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-4 py-2"
+                pattern="[0-9]{6}"
+                required
+              />
+            </label>
+          )}
           <button
             type="submit"
-            disabled={loading || !recoveryToken}
+            disabled={loading || (!recoveryToken && !recoveryPending) || Boolean(message)}
             className="w-full rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:bg-gray-400"
           >
             {loading ? 'Actualizando...' : 'Actualizar contraseña'}

@@ -203,6 +203,18 @@ test('password recovery accepts valid email and strong passwords', () => {
     }).success,
     true
   );
+  assert.equal(passwordRecoveryResetSchema.safeParse({
+    resume: true, mfa_code: '123456', password: 'Segura123456!',
+  }).success, true);
+  assert.equal(passwordRecoveryResetSchema.safeParse({
+    resume: true, mfa_code: '12345', password: 'Segura123456!',
+  }).success, false);
+  assert.equal(passwordRecoveryResetSchema.safeParse({
+    ...validReset, resume: true,
+  }).success, false);
+  assert.equal(passwordRecoveryResetSchema.safeParse({
+    ...validReset, mfa_code: '123456',
+  }).success, false);
   assert.equal(
     passwordRecoveryResetSchema.safeParse({
       ...validReset,

@@ -6,11 +6,33 @@ import {
   clearAuthCookies,
   createSignInResponse,
   MFA_PENDING_COOKIE,
+  RECOVERY_ACCESS_COOKIE,
+  RECOVERY_REFRESH_COOKIE,
   REFRESH_TOKEN_COOKIE,
+  clearRecoveryCookies,
+  setRecoveryCookies,
 } from '../lib/auth/sessionCookies.ts';
 import { validateSameOriginJsonRequest } from '../lib/auth/validateSameOriginJsonRequest.ts';
 import { parseSignInLimit, signInClientKey, upstreamSignInErrorResponse } from '../lib/auth/signInRateLimit.ts';
 import { requiresAal2 } from '../lib/auth/mfaAssurance.ts';
+
+test('recovery session cookies are short-lived and scoped to the recovery endpoint', () => {
+  const response = setRecoveryCookies(NextResponse.json({}), {
+    access_token: 'recovery-access',
+    refresh_token: 'recovery-refresh',
+  });
+  for (const name of [RECOVERY_ACCESS_COOKIE, RECOVERY_REFRESH_COOKIE]) {
+    const cookie = response.cookies.get(name);
+    assert.equal(cookie.httpOnly, true);
+    assert.equal(cookie.sameSite, 'strict');
+    assert.equal(cookie.path, '/api/auth/recovery/reset');
+    assert.equal(cookie.maxAge, 300);
+  }
+  clearRecoveryCookies(response);
+  for (const name of [RECOVERY_ACCESS_COOKIE, RECOVERY_REFRESH_COOKIE]) {
+    assert.equal(response.cookies.get(name).maxAge, 0);
+  }
+});
 
 test('MFA assurance requires AAL2 only when the account and JWT require it', () => {
   assert.equal(requiresAal2('aal1', 'aal1', 'aal2'), true);
