@@ -382,3 +382,18 @@ jobs:
                 }
               }
             '
+      - name: Count authentication tables in backup
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd latest-backup
+          openssl enc -d -aes-256-cbc -pbkdf2 -in vnc-erp-operations-20261129T051457Z.dump.enc \
+            -pass env:BACKUP_ENCRYPTION_PASSWORD \
+            | pg_restore --data-only --schema=auth --file=- \
+            | awk '
+              /^COPY auth\.[a-z_]+ / { table=$2; rows=0; active=1; next }
+              active && $0 == "\\." { print table, rows; active=0; next }
+              active { rows++ }
+              END { if (active) exit 1 }
+            '
