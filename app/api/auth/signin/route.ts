@@ -102,6 +102,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (process.env.ERP_DISABLE_MFA === 'true') {
+      const profile = await supabaseAdmin.from('user_profiles')
+        .select('is_active').eq('auth_id', data.user.id).maybeSingle();
+      if (profile.error) {
+        console.error('Unable to verify profile before removing MFA:', profile.error.code);
+        return NextResponse.json({ error: 'Inicio de sesión no disponible. Intenta más tarde.' }, { status: 503 });
+      }
+      if (!profile.data || profile.data.is_active !== true) {
+        return NextResponse.json({ error: 'Cuenta inactiva o no autorizada.' }, { status: 403 });
+      }
+      const factors = await supabaseAdmin.auth.admin.mfa.listFactors({ userId: data.user.id });
+      if (factors.error) {
+        console.error('Unable to list MFA factors:', factors.error.code);
+        return NextResponse.json({ error: 'No se pudo actualizar la seguridad de la cuenta.' }, { status: 503 });
+      }
+      for (const factor of factors.data.factors) {
+        const removed = await supabaseAdmin.auth.admin.mfa.deleteFactor({ userId: data.user.id, id: factor.id });
+        if (removed.error) {
+          console.error('Unable to remove MFA factor:', removed.error.code);
+          return NextResponse.json({ error: 'No se pudo actualizar la seguridad de la cuenta.' }, { status: 503 });
+        }
+      }
+      if (factors.data.factors.length > 0) {
+        const refreshed = await authClient.auth.signInWithPassword({ email, password });
+        if (refreshed.error) return upstreamSignInErrorResponse(refreshed.error);
+        if (!refreshed.data.session || refreshed.data.user?.id !== data.user.id) {
+          return NextResponse.json({ error: 'No se pudo iniciar sesión después de actualizar la cuenta.' }, { status: 503 });
+        }
+        return createSignInResponse(refreshed.data.session);
+      }
+      return createSignInResponse(data.session);
+    }
+
     const { data: factorsData } = await authClient.auth.mfa.listFactors();
     const verifiedFactors = (factorsData?.totp ?? []).filter(
       (factor) => factor.status === 'verified'

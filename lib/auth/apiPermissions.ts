@@ -26,7 +26,13 @@ const permissionByMethod: Record<string, ApiPermission | undefined> = {
   DELETE: 'can_delete',
 };
 
-const adminApiPaths = new Set(['/api/admin/permissions', '/api/admin/audit']);
+const adminApiPaths = new Set([
+  '/api/admin/permissions',
+  '/api/admin/audit',
+  '/api/admin/employee-account',
+  '/api/admin/employee-account/password',
+  '/api/admin/employee-account/permission',
+]);
 
 export const selfServiceApiPaths = new Set([
   '/api/auth/restore',
@@ -34,6 +40,7 @@ export const selfServiceApiPaths = new Set([
   '/api/notifications',
   '/api/notifications/preferences',
   '/api/user/profile',
+  '/api/user/password',
 ]);
 
 export function isAdminApiPath(pathname: string): boolean {

@@ -40,7 +40,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     }
 
-    return NextResponse.json(profile);
+    const permission = await supabaseAdmin
+      .from('user_password_permissions')
+      .select('can_change_own_password')
+      .eq('profile_id', profile.id)
+      .maybeSingle();
+    if (permission.error) {
+      console.error('Error fetching password permission:', permission.error);
+      return NextResponse.json({ error: 'No se pudo consultar el permiso de contraseña.' }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      ...profile,
+      can_change_own_password: permission.data?.can_change_own_password === true,
+    });
   } catch (error) {
     console.error('Error in /api/user/profile:', error);
     return NextResponse.json(

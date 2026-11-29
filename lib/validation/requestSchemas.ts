@@ -294,6 +294,37 @@ export const signInSchema = z
   })
   .strict();
 
+export const accountPasswordSchema = z
+  .string()
+  .min(12)
+  .max(1024)
+  .regex(/[a-z]/, 'La contraseña debe incluir una letra minúscula.')
+  .regex(/[A-Z]/, 'La contraseña debe incluir una letra mayúscula.')
+  .regex(/\d/, 'La contraseña debe incluir un número.')
+  .regex(/[^A-Za-z0-9]/, 'La contraseña debe incluir un símbolo.');
+
+export const changeOwnPasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: accountPasswordSchema,
+}).strict();
+
+export const adminAccountPasswordSchema = z.object({
+  employeeId: uuid,
+  profileId: uuid,
+  password: accountPasswordSchema,
+}).strict();
+
+export const employeeAccountLinkSchema = z.object({
+  employeeId: uuid,
+  profileId: uuid.nullable(),
+}).strict();
+
+export const employeeAccountPermissionSchema = z.object({
+  employeeId: uuid,
+  profileId: uuid,
+  canChangeOwnPassword: z.boolean(),
+}).strict();
+
 export const passwordRecoveryRequestSchema = z
   .object({
     email: z.string().trim().email().max(254),
