@@ -31,6 +31,13 @@ Configurar por despliegue:
 
 Usar `.env.example` como plantilla. Nunca confirmar `.env.local` ni secretos reales.
 
+En cada proyecto Supabase, configurar la plantilla **Reset password** para que el
+enlace apunte al dominio HTTPS fijo de ese entorno, con la ruta
+`/reset-password?token_hash={{ .TokenHash }}`. No usar `ConfirmationURL` con
+el flujo de recuperación del ERP. El correo integrado de Supabase tiene un
+límite de envío y no está pensado para producción; configurar SMTP propio
+antes de depender del correo para usuarios operativos.
+
 ## Flujo de mejora
 
 1. Crear una rama corta desde `staging`.
