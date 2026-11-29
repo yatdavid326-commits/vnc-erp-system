@@ -117,6 +117,40 @@ jobs:
             -in "$BACKUP_NAME" -pass env:BACKUP_ENCRYPTION_PASSWORD \
             | pg_restore --list > /dev/null
           echo "Decryption and catalog inspection succeeded."
+      - name: Count selected operations backup records
+        if: ${{ matrix.environment == 'operations' }}
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+          BACKUP_NAME: ${{ matrix.artifact }}
+        run: |
+          set -euo pipefail
+          cd backup
+          openssl enc -d -aes-256-cbc -pbkdf2 \
+            -in "$BACKUP_NAME" -pass env:BACKUP_ENCRYPTION_PASSWORD \
+            | pg_restore --data-only --schema=public \
+                --table=modules --table=signin_attempts --table=user_modules --table=user_profiles \
+            | awk '
+              /^COPY public\.(modules|signin_attempts|user_modules|user_profiles) / {
+                if (active) exit 1
+                table = $2
+                seen[table]++
+                active = 1
+                next
+              }
+              active && $0 == "\\." {
+                print table, rows + 0
+                active = 0
+                rows = 0
+                next
+              }
+              active { rows++; next }
+              END {
+                if (active || seen["public.modules"] != 1 ||
+                    seen["public.signin_attempts"] != 1 ||
+                    seen["public.user_modules"] != 1 ||
+                    seen["public.user_profiles"] != 1) exit 1
+              }
+            '
 
   compare-password:
     if: ${{ inputs.compare_password == true && inputs.verify_original != true && inputs.reencrypt_original != true && inputs.restore_original != true }}
