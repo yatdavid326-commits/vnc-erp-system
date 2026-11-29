@@ -530,7 +530,7 @@ jobs:
           count="$(wc -l < "$work/acl.list")"
           test "$count" -gt 0
           echo "Found $count permission entries."
-          for action in ROLLBACK; do
+          for action in ROLLBACK COMMIT; do
           {
             printf '%s\n' 'BEGIN;'
             printf '%s\n' 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;'
@@ -553,5 +553,5 @@ jobs:
             exit 1
           }
           done
-          echo 'Permissions diagnostic rolled back.'
+          echo 'Restored current ACLs except managed supabase_admin defaults.'
 
