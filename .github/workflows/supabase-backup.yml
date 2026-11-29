@@ -526,7 +526,7 @@ jobs:
           trap 'rm -f "$work/schema.dump" "$work/acl.list" "$work/error.log"; rmdir "$work"' EXIT
           PGOPTIONS='-c default_transaction_read_only=on' pg_dump --format=custom --schema-only \
             --schema=public --no-owner --file="$work/schema.dump" "$SOURCE_DATABASE"
-          pg_restore --list "$work/schema.dump" | awk '/^[0-9]+;.* (ACL|DEFAULT ACL) /' > "$work/acl.list"
+          pg_restore --list "$work/schema.dump" | awk '/^[0-9]+;.* (ACL|DEFAULT ACL) / && !(/ DEFAULT ACL / && / supabase_admin$/)' > "$work/acl.list"
           count="$(wc -l < "$work/acl.list")"
           test "$count" -gt 0
           echo "Found $count permission entries."
