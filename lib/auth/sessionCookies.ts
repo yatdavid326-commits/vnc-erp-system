@@ -4,9 +4,18 @@ import type { Session } from '@supabase/supabase-js';
 export const ACCESS_TOKEN_COOKIE = 'sb-access-token';
 export const REFRESH_TOKEN_COOKIE = 'sb-refresh-token';
 export const MFA_PENDING_COOKIE = 'sb-mfa-pending';
+export const RECOVERY_ACCESS_COOKIE = 'sb-recovery-access';
+export const RECOVERY_REFRESH_COOKIE = 'sb-recovery-refresh';
 
 const REFRESH_TOKEN_MAX_AGE = 60 * 60 * 24 * 30;
 const MFA_PENDING_MAX_AGE = 5 * 60;
+const recoveryCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'strict' as const,
+  path: '/api/auth/recovery/reset',
+  maxAge: MFA_PENDING_MAX_AGE,
+};
 
 const cookieOptions = {
   httpOnly: true,
@@ -74,6 +83,21 @@ export function clearPendingMfaCookie(response: NextResponse): NextResponse {
     ...cookieOptions,
     maxAge: 0,
   });
+  return response;
+}
+
+export function setRecoveryCookies(
+  response: NextResponse,
+  session: Pick<Session, 'access_token' | 'refresh_token'>
+): NextResponse {
+  response.cookies.set(RECOVERY_ACCESS_COOKIE, session.access_token, recoveryCookieOptions);
+  response.cookies.set(RECOVERY_REFRESH_COOKIE, session.refresh_token, recoveryCookieOptions);
+  return response;
+}
+
+export function clearRecoveryCookies(response: NextResponse): NextResponse {
+  response.cookies.set(RECOVERY_ACCESS_COOKIE, '', { ...recoveryCookieOptions, maxAge: 0 });
+  response.cookies.set(RECOVERY_REFRESH_COOKIE, '', { ...recoveryCookieOptions, maxAge: 0 });
   return response;
 }
 
