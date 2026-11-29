@@ -31,12 +31,29 @@ Configurar por despliegue:
 
 Usar `.env.example` como plantilla. Nunca confirmar `.env.local` ni secretos reales.
 
-En cada proyecto Supabase, configurar la plantilla **Reset password** para que el
-enlace apunte al dominio HTTPS fijo de ese entorno, con la ruta
-`/reset-password?token_hash={{ .TokenHash }}`. No usar `ConfirmationURL` con
-el flujo de recuperación del ERP. El correo integrado de Supabase tiene un
-límite de envío y no está pensado para producción; configurar SMTP propio
-antes de depender del correo para usuarios operativos.
+## Acceso y contraseñas
+
+En el ERP, un administrador activo busca por correo de acceso y vincula
+explícitamente una cuenta existente al empleado; después puede cambiar su
+contraseña o permitirle cambiarla desde su perfil.
+El permiso para el usuario está desactivado por defecto. El cambio desde el perfil
+exige la contraseña actual y solicita iniciar sesión nuevamente. Si un administrador
+olvida su contraseña, otro administrador o un responsable autorizado con acceso a
+Supabase debe recuperarla. Mantener un procedimiento de emergencia probado.
+
+El enlace y las rutas de recuperación por correo del ERP están deshabilitados.
+Esta restricción y el permiso se aplican en el ERP, **no** en la API directa de
+Supabase Auth, donde un usuario autenticado puede cambiar su propia contraseña y
+puede seguir existiendo recuperación por correo.
+
+`ERP_DISABLE_MFA=true` deshabilita la inscripción MFA en el ERP y elimina los
+factores existentes de una cuenta activa cuando esta inicia sesión correctamente
+con contraseña. Supabase cierra las sesiones activas al eliminar un factor
+verificado; el ERP vuelve a autenticar al usuario. Esto reduce la seguridad y no
+deshabilita la inscripción directa en Supabase Auth. Si la variable no está
+configurada, se mantiene el desafío MFA para factores existentes. Probar primero
+con cuentas ficticias en staging y no activarla en operaciones sin verificar la
+transición y tener un plan de reversión.
 
 ## Flujo de mejora
 
