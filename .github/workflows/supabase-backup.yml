@@ -328,3 +328,57 @@ jobs:
           ORDER BY table_name
           \gexec
           SQL
+  inspect-latest-auth:
+    if: ${{ inputs.verify_original == true && inputs.compare_password != true && inputs.reencrypt_original != true && inputs.restore_original != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: operations
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17
+      - name: Download latest operations backup
+        uses: actions/download-artifact@v4
+        with:
+          name: vnc-erp-operations-20261129T051457Z.dump.enc
+          run-id: 46228283850
+          github-token: ${{ github.token }}
+          path: latest-backup
+      - name: Inspect authentication backup contents without exposing records
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_ENCRYPTION_PASSWORD"
+          cd latest-backup
+          backup='vnc-erp-operations-20261129T051457Z.dump.enc'
+          sha256sum --check "${backup}.sha256"
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$backup" \
+            -pass env:BACKUP_ENCRYPTION_PASSWORD \
+            | pg_restore --data-only --schema=auth --table=users --table=mfa_factors --file=- \
+            | awk '
+              /^COPY auth\.(users|mfa_factors) / {
+                if (active) exit 1
+                table = $2
+                seen[table]++
+                active = 1
+                next
+              }
+              active && $0 == "\\." {
+                print table, rows + 0
+                active = 0
+                rows = 0
+                next
+              }
+              active { rows++; next }
+              END {
+                if (active || seen["auth.users"] != 1 || seen["auth.mfa_factors"] != 1) {
+                  print "Authentication tables missing from backup." > "/dev/stderr"
+                  exit 1
+                }
+              }
+            '
