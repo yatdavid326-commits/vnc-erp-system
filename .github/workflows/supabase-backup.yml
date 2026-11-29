@@ -530,7 +530,7 @@ jobs:
           count="$(wc -l < "$work/acl.list")"
           test "$count" -gt 0
           echo "Found $count permission entries."
-          for action in ROLLBACK COMMIT; do
+          for action in ROLLBACK; do
           {
             printf '%s\n' 'BEGIN;'
             printf '%s\n' 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;'
@@ -547,11 +547,11 @@ jobs:
           END $$;
           SQL
             printf '%s;\n' "$action"
-          } | psql "$TARGET_DATABASE" --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --set=VERBOSITY=sqlstate > /dev/null 2> "$work/error.log" || {
+          } | psql "$TARGET_DATABASE" --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --set=VERBOSITY=terse > /dev/null 2> "$work/error.log" || {
             echo 'Permission restore failed; transaction rolled back.'
-            grep -E '^ERROR:  [0-9A-Z]{5}$' "$work/error.log" || true
+            grep '^ERROR:' "$work/error.log" || true
             exit 1
           }
           done
-          echo 'Current permissions restored to the isolated project.'
+          echo 'Permissions diagnostic rolled back.'
 
