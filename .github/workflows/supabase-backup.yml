@@ -488,3 +488,70 @@ jobs:
           done
           rm -f "$RUNNER_TEMP/restore-error.log"
           echo 'Isolated restore committed and database checks passed.'
+
+  restore-current-acl:
+    if: ${{ inputs.compare_password == true && inputs.restore_original == true && inputs.verify_original != true && inputs.reencrypt_original != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: operations
+    steps:
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17
+      - name: Restore current permissions to the isolated project
+        env:
+          SOURCE_DATABASE: ${{ secrets.SUPABASE_DB_CONNECTION_STRING }}
+          TARGET_DATABASE: ${{ secrets.DR_DATABASE_CONNECTION_STRING }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const source = new URL(process.env.SOURCE_DATABASE);
+          const target = new URL(process.env.TARGET_DATABASE);
+          const sourceUser = decodeURIComponent(source.username);
+          const sourceValid = source.protocol === 'postgresql:' && source.pathname === '/postgres' &&
+            ((sourceUser === 'postgres.gequypxbsptejaphsaxq' && source.hostname.endsWith('.pooler.supabase.com')) ||
+             (sourceUser === 'postgres' && source.hostname === 'db.gequypxbsptejaphsaxq.supabase.co'));
+          const params = [...target.searchParams];
+          const targetValid = target.protocol === 'postgresql:' && target.hostname === 'aws-1-us-east-1.pooler.supabase.com' &&
+            target.port === '5432' && decodeURIComponent(target.username) === 'postgres.xjgtcwnnvlwoqazfosly' &&
+            target.pathname === '/postgres' && !target.hash && params.length === 1 &&
+            params[0][0] === 'sslmode' && params[0][1] === 'require';
+          if (!sourceValid || !targetValid) throw new Error('Unexpected database target.');
+          NODE
+          work="$(mktemp -d)"
+          trap 'rm -f "$work/schema.dump" "$work/acl.list" "$work/error.log"; rmdir "$work"' EXIT
+          PGOPTIONS='-c default_transaction_read_only=on' pg_dump --format=custom --schema-only \
+            --schema=public --no-owner --file="$work/schema.dump" "$SOURCE_DATABASE"
+          pg_restore --list "$work/schema.dump" | awk '/^[0-9]+;.* (ACL|DEFAULT ACL) /' > "$work/acl.list"
+          count="$(wc -l < "$work/acl.list")"
+          test "$count" -gt 0
+          echo "Found $count permission entries."
+          for action in ROLLBACK COMMIT; do
+          {
+            printf '%s\n' 'BEGIN;'
+            printf '%s\n' 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;'
+            pg_restore --use-list="$work/acl.list" --no-owner --file=- "$work/schema.dump" || exit 1
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT has_schema_privilege('service_role', 'public', 'USAGE') OR
+               NOT has_table_privilege('service_role', 'public.user_profiles', 'SELECT') OR
+               has_table_privilege('anon', 'public.user_profiles', 'SELECT') OR
+               has_table_privilege('authenticated', 'public.user_profiles', 'SELECT') THEN
+              RAISE EXCEPTION 'Permission validation failed';
+            END IF;
+          END $$;
+          SQL
+            printf '%s;\n' "$action"
+          } | psql "$TARGET_DATABASE" --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --set=VERBOSITY=sqlstate > /dev/null 2> "$work/error.log" || {
+            echo 'Permission restore failed; transaction rolled back.'
+            grep -E '^ERROR:  [0-9A-Z]{5}$' "$work/error.log" || true
+            exit 1
+          }
+          done
+          echo 'Current permissions restored to the isolated project.'
+
