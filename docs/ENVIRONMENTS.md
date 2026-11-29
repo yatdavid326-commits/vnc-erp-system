@@ -33,8 +33,9 @@ Usar `.env.example` como plantilla. Nunca confirmar `.env.local` ni secretos rea
 
 ## Acceso y contraseñas
 
-En el ERP, un administrador activo vincula explícitamente una cuenta existente al
-empleado y puede cambiar su contraseña o permitirle cambiarla desde su perfil.
+En el ERP, un administrador activo busca por correo de acceso y vincula
+explícitamente una cuenta existente al empleado; después puede cambiar su
+contraseña o permitirle cambiarla desde su perfil.
 El permiso para el usuario está desactivado por defecto. El cambio desde el perfil
 exige la contraseña actual y solicita iniciar sesión nuevamente. Si un administrador
 olvida su contraseña, otro administrador o un responsable autorizado con acceso a

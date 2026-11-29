@@ -23,19 +23,21 @@ export async function GET(request: NextRequest) {
     const employeeId = z.string().uuid().safeParse(request.nextUrl.searchParams.get('employeeId'));
     if (!employeeId.success) return NextResponse.json({ error: 'Empleado no válido.' }, { status: 400 });
     const account = await getEmployeeAccount(employeeId.data);
-    const username = request.nextUrl.searchParams.get('username')?.trim();
+    const email = request.nextUrl.searchParams.get('email')?.trim();
     let match = null;
-    if (username) {
-      if (username.length > 254) return NextResponse.json({ error: 'Usuario no válido.' }, { status: 400 });
+    if (email) {
+      if (!z.string().email().max(254).safeParse(email).success) {
+        return NextResponse.json({ error: 'Correo no válido.' }, { status: 400 });
+      }
       const result = await supabaseAdmin.from('user_profiles')
-        .select('id, username, full_name, is_active')
-        .eq('username', username).eq('is_active', true).maybeSingle();
+        .select('id, email, full_name, is_active')
+        .ilike('email', email.replace(/[%_\\]/g, '\\$&')).eq('is_active', true).maybeSingle();
       if (result.error) throw result.error;
       match = result.data;
     }
     return NextResponse.json({
       account: account && {
-        id: account.id, username: account.username, full_name: account.full_name,
+        id: account.id, email: account.email, full_name: account.full_name,
         is_active: account.is_active, can_change_own_password: account.can_change_own_password,
       },
       match,

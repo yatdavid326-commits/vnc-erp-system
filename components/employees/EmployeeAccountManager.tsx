@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 interface Account {
   id: string;
-  username: string;
+  email: string;
   full_name: string;
   is_active: boolean;
   can_change_own_password: boolean;
@@ -12,14 +12,14 @@ interface Account {
 
 interface Match {
   id: string;
-  username: string;
+  email: string;
   full_name: string;
 }
 
 export default function EmployeeAccountManager({ employeeId }: { employeeId: string }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,13 +30,13 @@ export default function EmployeeAccountManager({ employeeId }: { employeeId: str
 
   const load = useCallback(async (search = '') => {
     const params = new URLSearchParams({ employeeId });
-    if (search) params.set('username', search);
+    if (search) params.set('email', search);
     const response = await fetch(`/api/admin/employee-account?${params}`, { cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'No se pudo cargar la cuenta.');
     setAccount(data.account);
     setMatch(data.match);
-    if (search && !data.match) setMessage('No se encontró una cuenta activa con ese usuario.');
+    if (search && !data.match) setMessage('No se encontró una cuenta activa con ese correo.');
   }, [employeeId]);
 
   useEffect(() => {
@@ -87,7 +87,7 @@ export default function EmployeeAccountManager({ employeeId }: { employeeId: str
       {message && <p role="status" className="text-green-700">{message}</p>}
       {loadingAccount ? <p>Cargando cuenta...</p> : loadFailed ? null : account ? (
         <>
-          <p>Cuenta vinculada: <strong>{account.full_name} ({account.username})</strong>{!account.is_active && ' — inactiva'}</p>
+          <p>Cuenta vinculada: <strong>{account.full_name} ({account.email})</strong>{!account.is_active && ' — inactiva'}</p>
           <button type="button" disabled={busy} className="text-red-700 underline"
             onClick={() => void execute('/api/admin/employee-account', { employeeId, profileId: null }, 'Cuenta desvinculada.')}>
             Desvincular cuenta
@@ -136,18 +136,18 @@ export default function EmployeeAccountManager({ employeeId }: { employeeId: str
           <p>Este empleado aún no tiene una cuenta vinculada.</p>
           <form className="flex gap-2" onSubmit={(event) => {
             event.preventDefault(); setError(''); setMessage(''); setMatch(null); setBusy(true);
-            void load(username.trim()).catch((cause) => setError(cause instanceof Error ? cause.message : 'No se pudo buscar.'))
+            void load(email.trim()).catch((cause) => setError(cause instanceof Error ? cause.message : 'No se pudo buscar.'))
               .finally(() => setBusy(false));
           }}>
-            <label className="flex-1">Usuario existente
-              <input value={username} required onChange={(event) => { setUsername(event.target.value); setMatch(null); }}
+            <label className="flex-1">Correo de acceso existente
+              <input type="email" value={email} required onChange={(event) => { setEmail(event.target.value); setMatch(null); }}
                 className="block w-full border rounded px-3 py-2" />
             </label>
             <button disabled={busy} className="self-end rounded bg-gray-700 px-4 py-2 text-white disabled:bg-gray-400">Buscar</button>
           </form>
           {match && (
             <div className="flex items-center gap-3">
-              <span>{match.full_name} ({match.username})</span>
+              <span>{match.full_name} ({match.email})</span>
               <button type="button" disabled={busy} className="rounded bg-blue-600 px-4 py-2 text-white disabled:bg-gray-400"
                 onClick={() => void execute('/api/admin/employee-account', { employeeId, profileId: match.id }, 'Cuenta vinculada.')}>
                 Vincular esta cuenta

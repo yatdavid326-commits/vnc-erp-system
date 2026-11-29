@@ -148,6 +148,9 @@ test('only an administrator can link an account and grant self-service', async (
   expect(accountLinks).toBe(0);
   expect(permissionUpdates).toBe(0);
   admin = true;
+  const search = await request.get(`/api/admin/employee-account?employeeId=${employeeId}&email=user%40example.invalid`, { headers });
+  expect(search.status()).toBe(200);
+  expect((await search.json()).match.email).toBe(user.email);
   expect((await request.put('/api/admin/employee-account', { headers, data: link })).status()).toBe(200);
   expect((await request.put('/api/admin/employee-account/permission', { headers, data: permission })).status()).toBe(200);
   expect(accountLinks).toBe(1);

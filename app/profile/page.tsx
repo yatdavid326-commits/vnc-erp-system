@@ -59,7 +59,7 @@ export default function ProfilePage() {
     <DashboardLayout>
       <div className="max-w-xl space-y-5">
         <h1 className="text-2xl font-bold">Mi perfil</h1>
-        <p>{user?.full_name} — {user?.username}</p>
+        <p>{user?.full_name} — {user?.username || user?.email}</p>
         {error && <p role="alert" className="text-red-700">{error}</p>}
         {allowed ? (
           <form onSubmit={submit} className="space-y-4 rounded bg-white p-5 shadow">
