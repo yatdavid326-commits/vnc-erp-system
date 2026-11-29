@@ -304,6 +304,8 @@ export const passwordRecoveryResetSchema = z
   .object({
     code: z.string().trim().min(20).max(2048).optional(),
     token_hash: z.string().trim().min(20).max(2048).optional(),
+    resume: z.literal(true).optional(),
+    mfa_code: z.string().trim().regex(/^\d{6}$/, 'El código debe tener 6 dígitos.').optional(),
     password: z
       .string()
       .min(12)
@@ -315,8 +317,12 @@ export const passwordRecoveryResetSchema = z
   })
   .strict()
   .refine(
-    (data) => Boolean(data.code || data.token_hash),
-    'Se requiere un código o token de recuperación.'
+    (data) => Number(Boolean(data.code)) + Number(Boolean(data.token_hash)) + Number(Boolean(data.resume)) === 1,
+    'Se requiere un único código, token o sesión de recuperación.'
+  )
+  .refine(
+    (data) => !data.mfa_code || data.resume === true,
+    'El código de autenticador requiere una sesión de recuperación.'
   );
 
 export const mfaVerifySchema = z
