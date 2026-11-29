@@ -31,6 +31,15 @@ const publicApiPaths = new Set([
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname === '/api/auth/recovery/request' || pathname === '/api/auth/recovery/reset') {
+    return NextResponse.json({ error: 'Contacta a un administrador para cambiar tu contraseña.' }, { status: 410 });
+  }
+  if (pathname === '/forgot-password' || pathname === '/reset-password') {
+    return NextResponse.redirect(new URL('/login', request.url));
+  }
+  if (pathname === '/settings' && process.env.ERP_DISABLE_MFA === 'true') {
+    return NextResponse.redirect(new URL('/profile', request.url));
+  }
   if (!pathname.startsWith('/api/') || publicApiPaths.has(pathname)) {
     return NextResponse.next();
   }
