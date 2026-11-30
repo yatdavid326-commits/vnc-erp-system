@@ -8,6 +8,7 @@ interface PermissionUser {
   id: string;
   full_name: string;
   email: string;
+  username: string;
   role: string;
   is_active: boolean;
 }
@@ -268,7 +269,7 @@ export default function PermissionsPage() {
             >
               {users.map((user) => (
                 <option key={user.id} value={user.id}>
-                  {user.full_name} — {user.email} ({user.role})
+                  {user.full_name} — {user.email || user.username} ({user.role})
                 </option>
               ))}
             </select>

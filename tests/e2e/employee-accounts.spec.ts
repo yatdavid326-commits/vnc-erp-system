@@ -20,6 +20,14 @@ let permissionUpdates = 0;
 let accountLinks = 0;
 let auditFails = false;
 let signOutCount = 0;
+const newAuthId = '550e8400-e29b-41d4-a716-446655440006';
+let createdAuth: { email: string; password: string; email_confirm: boolean } | null = null;
+let createdRecords: Record<string, unknown> | null = null;
+let deletedAuth = false;
+let transactionError: 'duplicate' | 'uncertain' | null = null;
+let deleteFails = false;
+let activateFails = false;
+let activatedAuth: { password: string; email_confirm: boolean } | null = null;
 
 test.beforeAll(async () => {
   server = createServer(async (req, res) => {
@@ -42,6 +50,23 @@ test.beforeAll(async () => {
       return send(200, user);
     }
     if (url.pathname === '/auth/v1/logout') { signOutCount++; return send(204, {}); }
+    if (url.pathname === '/auth/v1/admin/users' && req.method === 'POST') {
+      createdAuth = body;
+      return send(200, { id: newAuthId, email: body.email });
+    }
+    if (url.pathname === `/auth/v1/admin/users/${newAuthId}` && req.method === 'GET') {
+      return send(200, { id: newAuthId, email: createdAuth?.email });
+    }
+    if (url.pathname === `/auth/v1/admin/users/${newAuthId}` && req.method === 'PUT') {
+      activatedAuth = body;
+      if (activateFails) return send(500, { code: 'unexpected_failure', msg: 'failed' });
+      return send(200, { id: newAuthId, email: createdAuth?.email });
+    }
+    if (url.pathname === `/auth/v1/admin/users/${newAuthId}` && req.method === 'DELETE') {
+      if (deleteFails) return send(500, { code: 'unexpected_failure', msg: 'failed' });
+      deletedAuth = true;
+      return send(200, { id: newAuthId });
+    }
     if (url.pathname === `/auth/v1/admin/users/${authId}` && req.method === 'PUT') {
       passwordUpdates++;
       return send(200, user);
@@ -57,6 +82,12 @@ test.beforeAll(async () => {
     if (url.pathname === '/rest/v1/rpc/consume_signin_attempt') return send(200, { allowed: true, retry_after: 0 });
     if (url.pathname === '/rest/v1/rpc/write_audit_log') {
       return auditFails ? send(500, { message: 'audit unavailable' }) : send(200, {});
+    }
+    if (url.pathname === '/rest/v1/rpc/create_employee_account') {
+      createdRecords = body;
+      if (transactionError === 'duplicate') return send(409, { code: '23505', message: 'duplicate' });
+      if (transactionError === 'uncertain') return send(503, { code: 'PGRST002', message: 'unavailable' });
+      return send(200, { employee_id: employeeId, profile_id: profileId });
     }
     if (url.pathname === '/rest/v1/user_profiles') {
       const profile = {
@@ -90,9 +121,66 @@ test.beforeEach(() => {
   admin = false; allowSelf = false; hasFactor = false; factorDeleteFails = false;
   signInCount = 0; passwordUpdates = 0; permissionUpdates = 0; accountLinks = 0;
   auditFails = false; signOutCount = 0;
+  createdAuth = null; createdRecords = null; deletedAuth = false;
+  transactionError = null; deleteFails = false; activateFails = false; activatedAuth = null;
 });
 
 const headers = { Authorization: `Bearer ${token}`, Origin: 'http://127.0.0.1:3000' };
+
+test('employee account creation is restricted and provisions the requested permissions', async ({ request }) => {
+  const module_id = '550e8400-e29b-41d4-a716-446655440005';
+  const body = { nombre: 'Empleado prueba', email: '', salario: 0, username: 'empleado',
+    password: 'StrongPassword1!', permissions: [
+      { module_id, can_view: true, can_create: false, can_edit: true, can_delete: false },
+    ] };
+  const denied = await request.post('/api/admin/employee-create', { headers, data: body });
+  expect(denied.status()).toBe(403);
+  expect(createdAuth).toBeNull();
+  admin = true;
+  const wrongOrigin = await request.post('/api/admin/employee-create', {
+    headers: { ...headers, Origin: 'https://other.invalid' }, data: body,
+  });
+  expect(wrongOrigin.status()).toBe(403);
+  expect(createdAuth).toBeNull();
+  const response = await request.post('/api/admin/employee-create', { headers, data: body });
+  expect(response.status()).toBe(201);
+  expect(createdAuth).toMatchObject({ email_confirm: false });
+  expect(createdAuth?.password).not.toBe(body.password);
+  expect(createdAuth?.email).toMatch(/^[a-f0-9-]+@accounts\.vnc\.invalid$/);
+  expect(createdRecords).toMatchObject({ p_auth_id: newAuthId, p_username: body.username,
+    p_employee: { nombre: body.nombre, email: '' }, p_permissions: body.permissions });
+  expect(deletedAuth).toBe(false);
+  expect(activatedAuth).toEqual({ email_confirm: true, password: body.password });
+});
+
+test('employee creation compensates known rollback and preserves uncertain outcomes', async ({ request }) => {
+  admin = true;
+  const data = { nombre: 'Empleado prueba', email: '', salario: 0, username: 'empleado',
+    password: 'StrongPassword1!', permissions: [] };
+  transactionError = 'duplicate';
+  const duplicate = await request.post('/api/admin/employee-create', { headers, data });
+  expect(duplicate.status()).toBe(409);
+  expect(deletedAuth).toBe(true);
+  deletedAuth = false;
+  deleteFails = true;
+  const cleanupFailure = await request.post('/api/admin/employee-create', { headers, data });
+  expect(cleanupFailure.status()).toBe(500);
+  expect((await cleanupFailure.json()).error).toMatch(/cuenta parcial/);
+  expect(deletedAuth).toBe(false);
+  expect(activatedAuth).toBeNull();
+  transactionError = 'uncertain';
+  deleteFails = false;
+  const uncertain = await request.post('/api/admin/employee-create', { headers, data });
+  expect(uncertain.status()).toBe(503);
+  expect(deletedAuth).toBe(false);
+  expect(activatedAuth).toBeNull();
+  transactionError = null;
+  activateFails = true;
+  const activationFailure = await request.post('/api/admin/employee-create', { headers, data });
+  expect(activationFailure.status()).toBe(503);
+  expect((await activationFailure.json()).error).toMatch(/empleado se guardó/i);
+  expect(deletedAuth).toBe(false);
+});
 
 test('only an active administrator can change a linked employee password', async ({ request }) => {
   const body = { employeeId, profileId, password: 'NewPassword123!' };

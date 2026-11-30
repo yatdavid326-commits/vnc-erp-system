@@ -4,6 +4,7 @@ import {
   canAccessAdminApi,
   getRequiredApiPermission,
   getRequiredApiPermissions,
+  isAdminApiPath,
   selfServiceApiPaths,
 } from '../lib/auth/apiPermissions.ts';
 import { sanitizeAuditValues } from '../lib/services/audit/auditSanitize.ts';
@@ -110,6 +111,14 @@ test('admin endpoints require an active administrator profile', () => {
     false
   );
   assert.equal(canAccessAdminApi('/api/admin/other', { role: 'admin', is_active: true }), false);
+});
+
+test('employee account creation requires an active administrator', () => {
+  const path = '/api/admin/employee-create';
+  assert.equal(isAdminApiPath(path), true);
+  assert.equal(canAccessAdminApi(path, { role: 'user', is_active: true }), false);
+  assert.equal(canAccessAdminApi(path, { role: 'admin', is_active: false }), false);
+  assert.equal(canAccessAdminApi(path, { role: 'admin', is_active: true }), true);
 });
 
 test('audit values redact sensitive fields', () => {

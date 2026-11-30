@@ -4,6 +4,7 @@ import { validateRequestBody } from '@/lib/validation/requestBody';
 import { modulePermissionSchema } from '@/lib/validation/requestSchemas';
 import { writeAuditEvent } from '@/lib/services/audit/auditService';
 import { getAuthenticatedProfileIdentity } from '@/lib/auth/getAuthenticatedProfileId';
+import { displayAccountEmail } from '@/lib/auth/accountEmail';
 
 export async function GET() {
   if (!supabaseAdmin) {
@@ -17,7 +18,7 @@ export async function GET() {
     const [usersResult, modulesResult] = await Promise.all([
       supabaseAdmin
         .from('user_profiles')
-        .select('id, full_name, email, role, is_active')
+        .select('id, full_name, email, username, role, is_active')
         .eq('is_active', true)
         .order('full_name', { ascending: true }),
       supabaseAdmin
@@ -57,7 +58,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      users: usersResult.data,
+      users: usersResult.data.map((user) => ({ ...user, email: displayAccountEmail(user.email) })),
       modules: modulesResult.data,
       permissions,
     });
