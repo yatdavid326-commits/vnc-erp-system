@@ -32,6 +32,7 @@ const adminApiPaths = new Set([
   '/api/admin/employee-account',
   '/api/admin/employee-account/password',
   '/api/admin/employee-account/permission',
+  '/api/admin/employee-create',
 ]);
 
 export const selfServiceApiPaths = new Set([

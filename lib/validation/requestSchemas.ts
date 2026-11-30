@@ -122,7 +122,7 @@ export const employeeCreateSchema = z
 const employeeUpdateFields = {
   nombre: requiredText(150),
   apellido: optionalText(150),
-  email: z.string().trim().email().max(254),
+  email: z.union([z.string().trim().email().max(254), z.literal('')]),
   teléfono: optionalText(50),
   telefono: optionalText(50),
   puesto: optionalText(120),
@@ -302,6 +302,34 @@ export const accountPasswordSchema = z
   .regex(/[A-Z]/, 'La contraseña debe incluir una letra mayúscula.')
   .regex(/\d/, 'La contraseña debe incluir un número.')
   .regex(/[^A-Za-z0-9]/, 'La contraseña debe incluir un símbolo.');
+
+const employeeModulePermissionSchema = z.object({
+  module_id: uuid,
+  can_view: z.boolean(),
+  can_create: z.boolean(),
+  can_edit: z.boolean(),
+  can_delete: z.boolean(),
+}).strict().refine(
+  (value) => value.can_view || (!value.can_create && !value.can_edit && !value.can_delete),
+  'Los permisos de escritura requieren permiso de lectura.'
+);
+
+export const employeeWithAccountSchema = z.object({
+  nombre: requiredText(150),
+  email: z.union([z.string().trim().email().max(254), z.literal('')])
+    .refine((value) => !value.toLowerCase().endsWith('@accounts.vnc.invalid'), 'Dominio reservado.'),
+  telefono: optionalText(50),
+  cargo: optionalText(120),
+  departamento: optionalText(120),
+  salario: nonNegativeNumber,
+  username: z.string().trim().min(3).max(64).regex(/^[a-z0-9._-]+$/,
+    'Usa letras minúsculas, números, punto, guion o guion bajo.'),
+  password: accountPasswordSchema,
+  permissions: z.array(employeeModulePermissionSchema).max(100),
+}).strict().refine(
+  (value) => new Set(value.permissions.map((item) => item.module_id)).size === value.permissions.length,
+  { path: ['permissions'], message: 'No se puede repetir un módulo.' }
+);
 
 export const changeOwnPasswordSchema = z.object({
   currentPassword: z.string().min(1).max(1024),

@@ -20,7 +20,7 @@ interface EmployeeRow {
   id: string;
   nombre: string;
   apellido: string | null;
-  email: string;
+  email: string | null;
   teléfono: string | null;
   puesto: string | null;
   departamento: string | null;
@@ -41,7 +41,7 @@ function mapEmployee(row: EmployeeRow): Empleado {
     id: row.id,
     nombre: row.nombre,
     apellido: row.apellido ?? '',
-    email: row.email,
+    email: row.email ?? '',
     telefono: row.teléfono ?? '',
     cargo: row.puesto ?? '',
     departamento: row.departamento ?? '',
@@ -57,7 +57,7 @@ function mapEmployeeInput(employee: Partial<Empleado>) {
   const row: Record<string, string | number | boolean | null> = {};
   if (employee.nombre !== undefined) row.nombre = employee.nombre;
   if (employee.apellido !== undefined) row.apellido = employee.apellido || null;
-  if (employee.email !== undefined) row.email = employee.email;
+  if (employee.email !== undefined) row.email = employee.email || null;
   if (employee.telefono !== undefined) row['teléfono'] = employee.telefono || null;
   if (employee.cargo !== undefined) row.puesto = employee.cargo || null;
   if (employee.departamento !== undefined) row.departamento = employee.departamento || null;
