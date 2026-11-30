@@ -33,9 +33,14 @@ Usar `.env.example` como plantilla. Nunca confirmar `.env.local` ni secretos rea
 
 ## Acceso y contraseñas
 
-En el ERP, un administrador activo busca por correo de acceso y vincula
-explícitamente una cuenta existente al empleado; después puede cambiar su
-contraseña o permitirle cambiarla desde su perfil.
+En el ERP, un administrador activo puede crear un empleado y su cuenta en
+`Empleados > Nuevo Empleado`, con usuario, contraseña y permisos de ver, crear,
+editar y eliminar por módulo. El correo es opcional; sin él, Auth utiliza una
+dirección interna reservada que no sirve para recibir mensajes. Los permisos
+empiezan desactivados y las acciones de escritura requieren permiso de lectura.
+Para cuentas existentes, el administrador busca por usuario o correo y las
+vincula explícitamente al empleado; después puede cambiar su contraseña o
+permitirle cambiarla desde su perfil.
 El permiso para el usuario está desactivado por defecto. El cambio desde el perfil
 exige la contraseña actual y solicita iniciar sesión nuevamente. Si un administrador
 olvida su contraseña, otro administrador o un responsable autorizado con acceso a
@@ -45,6 +50,14 @@ El enlace y las rutas de recuperación por correo del ERP están deshabilitados.
 Esta restricción y el permiso se aplican en el ERP, **no** en la API directa de
 Supabase Auth, donde un usuario autenticado puede cambiar su propia contraseña y
 puede seguir existiendo recuperación por correo.
+
+La creación de Auth y la transacción de empleado, perfil, permisos y auditoría
+son operaciones separadas. La cuenta se crea sin confirmar con una contraseña
+aleatoria temporal; solo después de guardar los datos se confirma y establece la
+contraseña elegida. Si no se puede confirmar el resultado, activar la cuenta o
+eliminar una cuenta parcial, un responsable debe verificar Auth y los registros
+del ERP antes de reintentar; el sistema informa este caso y no presenta el alta
+como exitosa.
 
 `ERP_DISABLE_MFA=true` deshabilita la inscripción MFA en el ERP y elimina los
 factores existentes de una cuenta activa cuando esta inicia sesión correctamente

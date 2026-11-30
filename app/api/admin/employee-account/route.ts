@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/db/supabase';
 import { writeAuditEvent } from '@/lib/services/audit/auditService';
 import { validateRequestBody } from '@/lib/validation/requestBody';
 import { employeeAccountLinkSchema } from '@/lib/validation/requestSchemas';
+import { displayAccountEmail } from '@/lib/auth/accountEmail';
 
 function failure(error: unknown) {
   if (error instanceof AuthenticatedProfileError) {
@@ -24,20 +25,24 @@ export async function GET(request: NextRequest) {
     if (!employeeId.success) return NextResponse.json({ error: 'Empleado no válido.' }, { status: 400 });
     const account = await getEmployeeAccount(employeeId.data);
     const email = request.nextUrl.searchParams.get('email')?.trim();
+    const username = request.nextUrl.searchParams.get('username')?.trim();
     let match = null;
-    if (email) {
-      if (!z.string().email().max(254).safeParse(email).success) {
-        return NextResponse.json({ error: 'Correo no válido.' }, { status: 400 });
+    if (email || username) {
+      if ((email && !z.string().email().max(254).safeParse(email).success) ||
+          (username && !z.string().min(1).max(64).regex(/^[a-z0-9._-]+$/).safeParse(username).success)) {
+        return NextResponse.json({ error: 'Usuario o correo no válido.' }, { status: 400 });
       }
-      const result = await supabaseAdmin.from('user_profiles')
-        .select('id, email, full_name, is_active')
-        .ilike('email', email.replace(/[%_\\]/g, '\\$&')).eq('is_active', true).maybeSingle();
+      const query = supabaseAdmin.from('user_profiles')
+        .select('id, email, username, full_name, is_active').eq('is_active', true);
+      const result = await (email
+        ? query.ilike('email', email.replace(/[%_\\]/g, '\\$&'))
+        : query.eq('username', username)).maybeSingle();
       if (result.error) throw result.error;
-      match = result.data;
+      match = result.data && { ...result.data, email: displayAccountEmail(result.data.email) };
     }
     return NextResponse.json({
       account: account && {
-        id: account.id, email: account.email, full_name: account.full_name,
+        id: account.id, email: displayAccountEmail(account.email), username: account.username, full_name: account.full_name,
         is_active: account.is_active, can_change_own_password: account.can_change_own_password,
       },
       match,

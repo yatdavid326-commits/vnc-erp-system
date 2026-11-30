@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { fetchPaginatedJson } from '@/lib/utils/fetchJson';
 import PaginationControls from '@/components/common/PaginationControls';
 import { DEFAULT_PAGE_SIZE } from '@/lib/utils/pagination';
@@ -151,24 +152,11 @@ export default function EmpleadosPage() {
       <div className="p-6">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold">Gestión de Empleados</h1>
-          <button
-            onClick={() => {
-              setShowForm(!showForm);
-              setEditingId(null);
-              setFormData({
-                nombre: '',
-                email: '',
-                telefono: '',
-                cargo: '',
-                departamento: '',
-                salario: 0,
-                estado: 'activo',
-              });
-            }}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg"
-          >
-            {showForm ? 'Cancelar' : 'Nuevo Empleado'}
-          </button>
+          {user?.role === 'admin' && (
+            <Link href="/dashboard/empleados/nuevo" className="bg-blue-600 text-white px-4 py-2 rounded-lg">
+              Nuevo Empleado
+            </Link>
+          )}
         </div>
 
         {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-6">{error}</div>}
@@ -189,7 +177,6 @@ export default function EmpleadosPage() {
                 <input
                   type="email"
                   placeholder="Email"
-                  required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   className="px-3 py-2 border rounded-md"
@@ -237,6 +224,8 @@ export default function EmpleadosPage() {
               <button type="submit" className="w-full bg-green-600 text-white px-4 py-2 rounded-lg">
                 Guardar
               </button>
+              <button type="button" onClick={() => { setShowForm(false); setEditingId(null); }}
+                className="w-full rounded-lg border px-4 py-2">Cancelar</button>
             </form>
             {editingId && user?.role === 'admin' && <EmployeeAccountManager key={editingId} employeeId={editingId} />}
           </div>

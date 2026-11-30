@@ -22,7 +22,7 @@ export async function getEmployeeAccount(employeeId: string) {
   if (!data) throw new AuthenticatedProfileError('Empleado no encontrado.', 404);
   if (!data.account_profile_id) return null;
   const result = await supabaseAdmin.from('user_profiles')
-    .select('id, auth_id, email, full_name, is_active')
+    .select('id, auth_id, email, username, full_name, is_active')
     .eq('id', data.account_profile_id).maybeSingle();
   if (result.error) throw result.error;
   if (!result.data) throw new AuthenticatedProfileError('Cuenta vinculada no encontrada.', 404);

@@ -12,6 +12,7 @@ import {
   creditCheckSchema,
   employeeCreateSchema,
   employeeUpdateSchema,
+  employeeWithAccountSchema,
   inventoryMovementSchema,
   mfaVerifySchema,
   notificationReadSchema,
@@ -27,6 +28,22 @@ import { dashboardSummarySchema } from '../lib/validation/dashboardSummary.ts';
 import { purchaseCreateSchema, purchaseDetailsSchema, purchaseReceiptSchema } from '../lib/purchases.ts';
 import { MAX_ATTENDANCE_QR_LENGTH } from '../lib/utils/qrCode.ts';
 import { isProductLowStock } from '../lib/services/products/lowStock.ts';
+
+test('employee account accepts no email and requires safe, consistent permissions', () => {
+  const module_id = '550e8400-e29b-41d4-a716-446655440000';
+  const employee = { nombre: 'Ana', email: '', salario: 0, username: 'ana',
+    password: 'StrongPassword1!', permissions: [] };
+  assert.equal(employeeWithAccountSchema.safeParse(employee).success, true);
+  assert.equal(employeeUpdateSchema.safeParse({ email: '' }).success, true);
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, username: 'Ana' }).success, false);
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, email: 'bad' }).success, false);
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, password: 'weak' }).success, false);
+  const permission = { module_id, can_view: false, can_create: true, can_edit: false, can_delete: false };
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, permissions: [permission] }).success, false);
+  permission.can_view = true;
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, permissions: [permission, permission] }).success, false);
+  assert.equal(employeeWithAccountSchema.safeParse({ ...employee, permissions: [permission] }).success, true);
+});
 
 test('dashboard summary accepts empty-state metrics and rejects invalid totals', () => {
   const emptySummary = {
