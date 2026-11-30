@@ -231,6 +231,22 @@
         }
       }
     },
+    "/api/user/password": {
+      "put": {
+        "tags": ["Auth"],
+        "summary": "Change the current user's password",
+        "operationId": "changeOwnPassword",
+        "description": "Requires an active profile and the self-service password permission.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkSuccess" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
     "/api/admin/audit": {
       "get": {
         "tags": ["Admin"],
@@ -270,6 +286,97 @@
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/admin/employee-create": {
+      "get": {
+        "tags": ["Admin", "Employees"],
+        "summary": "List active modules available for employee accounts",
+        "operationId": "listEmployeeAccountModules",
+        "description": "Requires the active admin role.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "post": {
+        "tags": ["Admin", "Employees"],
+        "summary": "Create an employee and its authentication account",
+        "operationId": "createEmployeeAccount",
+        "description": "Requires the active admin role. This endpoint provisions the auth account, employee record, permissions, and activation transactionally.",
+        "responses": {
+          "201": { "$ref": "#/components/responses/OkObject" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "503": { "description": "Account provisioning could not be confirmed." },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/admin/employee-account": {
+      "get": {
+        "tags": ["Admin", "Employees"],
+        "summary": "Get an employee authentication account",
+        "operationId": "getEmployeeAccount",
+        "description": "Requires the active admin role.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "put": {
+        "tags": ["Admin", "Employees"],
+        "summary": "Update an employee authentication account",
+        "operationId": "updateEmployeeAccount",
+        "description": "Requires the active admin role.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/admin/employee-account/password": {
+      "put": {
+        "tags": ["Admin", "Employees"],
+        "summary": "Change an employee authentication password",
+        "operationId": "changeEmployeeAccountPassword",
+        "description": "Requires the active admin role.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkSuccess" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "502": { "description": "The authentication provider rejected the password update." }
+        }
+      }
+    },
+    "/api/admin/employee-account/permission": {
+      "put": {
+        "tags": ["Admin", "Employees"],
+        "summary": "Change an employee module permissions",
+        "operationId": "changeEmployeeAccountPermissions",
+        "description": "Requires the active admin role.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "409": { "$ref": "#/components/responses/Conflict" },
           "500": { "$ref": "#/components/responses/ServerError" }
         }
