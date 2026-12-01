@@ -66,6 +66,10 @@ test('sign-in limiter uses only a valid Vercel client address in production', ()
   assert.equal(signInClientKey(new Headers({ 'x-vercel-forwarded-for': '203.0.113.1, 198.51.100.1' }), true, true, 'test-secret'), null);
   assert.equal(signInClientKey(new Headers(), true, true, 'test-secret'), null);
   assert.equal(signInClientKey(headers, false, true, 'test-secret'), null);
+  assert.match(
+    signInClientKey(new Headers({ host: 'localhost:3000' }), false, true, 'test-secret'),
+    /^[0-9a-f]{64}$/
+  );
   assert.equal(signInClientKey(headers, true, true, undefined), null);
   assert.equal(
     signInClientKey(new Headers({ 'x-vercel-forwarded-for': '2001:0db8::1' }), true, true, 'test-secret'),
