@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   EllipsisVertical,
@@ -11,21 +12,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import PaginationControls from '@/components/common/PaginationControls';
-import { DEFAULT_PAGE_SIZE } from '@/lib/utils/pagination';
 import { useToast } from '@/components/notifications/ToastProvider';
-
-const PAGE_SIZE = DEFAULT_PAGE_SIZE;
-
-interface Venta {
-  id: string;
-  numero_transaccion: string;
-  cliente_id: string | null;
-  monto_total: number | string;
-  metodo_pago: string;
-  estado: string;
-  created_at: string;
-}
 
 interface ProductoPOS {
   inventory_id: string;
@@ -77,17 +64,21 @@ function moneda(value: number | string) {
   return `$${Number(value).toFixed(2)}`;
 }
 
+interface Venta {
+  id: string;
+  numero_transaccion: string;
+  monto_total: number | string;
+  metodo_pago: string;
+  created_at: string;
+}
+
 export default function POSPage() {
   const { showToast } = useToast();
-  const [ventas, setVentas] = useState<Venta[]>([]);
+  const router = useRouter();
   const [productos, setProductos] = useState<ProductoPOS[]>([]);
   const [caja, setCaja] = useState<CajaAbierta | null>(null);
   const [carrito, setCarrito] = useState<CarritoItem[]>([]);
   const [busqueda, setBusqueda] = useState('');
-  const [salesSearch, setSalesSearch] = useState('');
-  const [salesStatus, setSalesStatus] = useState('');
-  const [salesPage, setSalesPage] = useState(1);
-  const [salesTotal, setSalesTotal] = useState(0);
   const [clienteId, setClienteId] = useState('');
   const [clienteNombre, setClienteNombre] = useState('');
   const [clientes, setClientes] = useState<ClientePOS[]>([]);
@@ -100,41 +91,10 @@ export default function POSPage() {
   const [efectivoRecibido, setEfectivoRecibido] = useState('0');
   const [saldoInicial, setSaldoInicial] = useState('0');
   const [saldoFinal, setSaldoFinal] = useState('0');
-  const [loading, setLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [savingRegister, setSavingRegister] = useState(false);
   const [savingSale, setSavingSale] = useState(false);
   const [error, setError] = useState('');
-
-  const cargarVentas = useCallback(async (signal?: AbortSignal) => {
-    const params = new URLSearchParams({ page: String(salesPage), limit: String(PAGE_SIZE) });
-    if (salesSearch.trim()) params.set('search', salesSearch.trim());
-    if (salesStatus) params.set('status', salesStatus);
-    const response = await fetch(`/api/pos?${params}`, signal ? { signal } : undefined);
-    const data = await readJson<Venta[]>(response);
-    const totalHeader = response.headers.get('X-Total-Count');
-    if (totalHeader === null) {
-      throw new Error('La respuesta de ventas no incluye el total de registros.');
-    }
-    const total = Number(totalHeader);
-    if (!Number.isSafeInteger(total) || total < data.length) {
-      throw new Error('La respuesta de ventas contiene un total no válido.');
-    }
-
-    setSalesTotal(total);
-    const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    if (salesPage > lastPage) {
-      setSalesPage(lastPage);
-      return;
-    }
-    setVentas(data);
-  }, [salesPage, salesSearch, salesStatus]);
-
-  const cargarCaja = useCallback(async () => {
-    const register = await requestJson<CajaAbierta | null>('/api/pos/register');
-    setCaja(register);
-    if (register) setSaldoFinal(String(register.opening_balance));
-  }, []);
 
   const cargarCatalogo = useCallback(
     async (page: number, search: string, append: boolean) => {
@@ -175,28 +135,6 @@ export default function POSPage() {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
-      setLoading(true);
-      cargarVentas(controller.signal)
-        .catch((loadError: unknown) => {
-          if (!controller.signal.aborted) {
-            setError(loadError instanceof Error ? loadError.message : 'Error al cargar ventas.');
-          }
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 250);
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [cargarVentas]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -352,31 +290,35 @@ export default function POSPage() {
       return;
     }
 
+    const comprobante = {
+      transaction: sale,
+      customerName: clienteNombre.trim() || 'Público general',
+      paymentMethod: metodoPago,
+      amountPaid: metodoPago === 'efectivo' ? recibido : Number(sale.monto_total),
+      change: metodoPago === 'efectivo' ? Math.max(0, recibido - total) : 0,
+      items: carrito.map((item) => ({
+        name: item.name,
+        code: item.product_code,
+        quantity: item.quantity,
+        unitPrice: item.selling_price,
+        subtotal: item.selling_price * item.quantity,
+      })),
+    };
+    try {
+      window.sessionStorage.setItem(
+        `pos-comprobante-${sale.id}`,
+        JSON.stringify(comprobante)
+      );
+    } catch {}
+
     setCarrito([]);
     setClienteId('');
     setClienteNombre('');
     setClientes([]);
     setClienteSearchOpen(false);
     setEfectivoRecibido('0');
-    setSalesPage(1);
     showToast(`Venta ${sale.numero_transaccion} registrada correctamente.`, 'success');
-    try {
-      await Promise.all([
-        cargarCaja(),
-        cargarCatalogo(1, busqueda, false),
-      ]);
-      if (salesPage === 1) await cargarVentas();
-    } catch (refreshError) {
-      setError(
-        `La venta se registró, pero no se pudo actualizar la pantalla: ${
-          refreshError instanceof Error
-            ? refreshError.message
-            : 'Error de actualización.'
-        }`
-      );
-    } finally {
-      setSavingSale(false);
-    }
+    router.push(`/dashboard/pos/comprobante/${sale.id}`);
   };
 
   return (
@@ -400,9 +342,9 @@ export default function POSPage() {
           </button>
           {menuOpen && (
             <div className="absolute right-0 z-20 mt-2 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
-              <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-caja')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Gestionar caja</button>
+              <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/caja'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Gestionar caja</button>
               <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-venta')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Venta actual</button>
-              <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-ventas-recientes')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Ventas recientes</button>
+              <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/pos/ventas'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Ventas recientes</button>
               <button type="button" onClick={() => { setMenuOpen(false); setCarrito([]); setClienteId(''); setClienteNombre(''); }} className="block w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50">Limpiar venta</button>
             </div>
           )}
@@ -625,94 +567,6 @@ export default function POSPage() {
         </section>
       </div>
 
-      <section id="pos-ventas-recientes" className="overflow-hidden rounded-lg bg-white shadow">
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="text-xl font-semibold">Ventas recientes</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium">
-              Buscar transacciones
-              <input
-                type="search"
-                value={salesSearch}
-                onChange={(event) => {
-                  setSalesSearch(event.target.value);
-                  setSalesPage(1);
-                }}
-                placeholder="Número o método de pago"
-                className="mt-1 w-full rounded-md border px-3 py-2"
-              />
-            </label>
-            <label className="text-sm font-medium">
-              Estado
-              <select
-                value={salesStatus}
-                onChange={(event) => {
-                  setSalesStatus(event.target.value);
-                  setSalesPage(1);
-                }}
-                className="mt-1 w-full rounded-md border px-3 py-2"
-              >
-                <option value="">Todos los estados</option>
-                <option value="completada">Completada</option>
-              </select>
-            </label>
-          </div>
-        </div>
-        {loading ? (
-          <p className="px-5 py-8 text-center text-gray-500">Cargando ventas...</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="px-5 py-3">Transacción</th>
-                  <th className="px-5 py-3">Cliente</th>
-                  <th className="px-5 py-3">Total</th>
-                  <th className="px-5 py-3">Pago</th>
-                  <th className="px-5 py-3">Estado</th>
-                  <th className="px-5 py-3">Fecha</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ventas.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-6 text-center text-gray-500">
-                      No hay ventas registradas.
-                    </td>
-                  </tr>
-                ) : (
-                  ventas.map((venta) => (
-                    <tr key={venta.id} className="border-t">
-                      <td className="px-5 py-3">{venta.numero_transaccion}</td>
-                      <td className="px-5 py-3">
-                        {venta.cliente_id ?? 'Público general'}
-                      </td>
-                      <td className="px-5 py-3">{moneda(venta.monto_total)}</td>
-                      <td className="px-5 py-3">{venta.metodo_pago}</td>
-                      <td className="px-5 py-3">{venta.estado}</td>
-                      <td className="px-5 py-3">
-                        {new Date(venta.created_at).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {!loading && (
-          <div className="mt-4">
-            <PaginationControls
-              page={salesPage}
-              pageSize={PAGE_SIZE}
-              total={salesTotal}
-              itemLabel="ventas"
-              disabled={loading}
-              onPageChange={setSalesPage}
-            />
-          </div>
-        )}
-      </section>
     </div>
   );
 }
