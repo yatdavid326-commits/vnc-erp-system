@@ -1,6 +1,16 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  ChevronDown,
+  EllipsisVertical,
+  Minus,
+  Plus,
+  Search,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react';
 import PaginationControls from '@/components/common/PaginationControls';
 import { DEFAULT_PAGE_SIZE } from '@/lib/utils/pagination';
 import { useToast } from '@/components/notifications/ToastProvider';
@@ -31,6 +41,13 @@ interface CajaAbierta {
   opening_balance: number | string;
   opened_at: string;
   status: string;
+}
+
+interface ClientePOS {
+  id?: string;
+  nombre: string;
+  telefono?: string;
+  email: string;
 }
 
 interface CarritoItem extends ProductoPOS {
@@ -64,7 +81,6 @@ export default function POSPage() {
   const { showToast } = useToast();
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [productos, setProductos] = useState<ProductoPOS[]>([]);
-  const [totalProductos, setTotalProductos] = useState(0);
   const [caja, setCaja] = useState<CajaAbierta | null>(null);
   const [carrito, setCarrito] = useState<CarritoItem[]>([]);
   const [busqueda, setBusqueda] = useState('');
@@ -73,13 +89,17 @@ export default function POSPage() {
   const [salesPage, setSalesPage] = useState(1);
   const [salesTotal, setSalesTotal] = useState(0);
   const [clienteId, setClienteId] = useState('');
+  const [clienteNombre, setClienteNombre] = useState('');
+  const [clientes, setClientes] = useState<ClientePOS[]>([]);
+  const [clienteSearchOpen, setClienteSearchOpen] = useState(false);
+  const [clienteLoading, setClienteLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [metodoPago, setMetodoPago] = useState<'efectivo' | 'tarjeta' | 'cheque'>(
     'efectivo'
   );
   const [efectivoRecibido, setEfectivoRecibido] = useState('0');
   const [saldoInicial, setSaldoInicial] = useState('0');
   const [saldoFinal, setSaldoFinal] = useState('0');
-  const [paginaCatalogo, setPaginaCatalogo] = useState(1);
   const [loading, setLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [savingRegister, setSavingRegister] = useState(false);
@@ -127,10 +147,7 @@ export default function POSPage() {
         });
         const response = await fetch(`/api/pos/catalog?${query}`);
         const data = await readJson<ProductoPOS[]>(response);
-        const count = Number(response.headers.get('X-Total-Count') ?? 0);
         setProductos((current) => (append ? [...current, ...data] : data));
-        setTotalProductos(count);
-        setPaginaCatalogo(page);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : 'Error de catálogo.');
       } finally {
@@ -187,6 +204,24 @@ export default function POSPage() {
     }, 250);
     return () => window.clearTimeout(timeout);
   }, [busqueda, cargarCatalogo]);
+
+  useEffect(() => {
+    if (!clienteSearchOpen) return;
+    const timeout = window.setTimeout(() => {
+      setClienteLoading(true);
+      const params = new URLSearchParams({
+        page: '1',
+        limit: '8',
+        search: clienteNombre.trim(),
+      });
+      void fetch(`/api/clientes?${params}`)
+        .then((response) => readJson<ClientePOS[]>(response))
+        .then((data) => setClientes(data))
+        .catch(() => setClientes([]))
+        .finally(() => setClienteLoading(false));
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [clienteNombre, clienteSearchOpen]);
 
   const total = carrito.reduce(
     (sum, item) => sum + item.selling_price * item.quantity,
@@ -319,6 +354,9 @@ export default function POSPage() {
 
     setCarrito([]);
     setClienteId('');
+    setClienteNombre('');
+    setClientes([]);
+    setClienteSearchOpen(false);
     setEfectivoRecibido('0');
     setSalesPage(1);
     showToast(`Venta ${sale.numero_transaccion} registrada correctamente.`, 'success');
@@ -342,12 +380,33 @@ export default function POSPage() {
   };
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-3xl font-bold">Punto de Venta</h1>
-        <p className="mt-1 text-gray-600">
-          Las existencias y los precios se verifican al confirmar cada venta.
-        </p>
+    <div className="space-y-6 p-4 sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Punto de Venta</h1>
+          <p className="mt-1 text-gray-600">
+            Busca por nombre o código y agrega productos a la venta.
+          </p>
+        </div>
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Opciones de venta"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm hover:bg-gray-50"
+          >
+            <EllipsisVertical size={22} />
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 z-20 mt-2 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+              <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-caja')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Gestionar caja</button>
+              <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-venta')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Venta actual</button>
+              <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-ventas-recientes')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Ventas recientes</button>
+              <button type="button" onClick={() => { setMenuOpen(false); setCarrito([]); setClienteId(''); setClienteNombre(''); }} className="block w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50">Limpiar venta</button>
+            </div>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -356,7 +415,7 @@ export default function POSPage() {
         </div>
       )}
 
-      <section className="rounded-lg bg-white p-5 shadow">
+      <section id="pos-caja" className="rounded-lg bg-white p-5 shadow">
         <h2 className="mb-3 text-xl font-semibold">Caja</h2>
         {caja ? (
           <div className="flex flex-wrap items-end gap-4">
@@ -420,145 +479,126 @@ export default function POSPage() {
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-4 rounded-lg bg-white p-5 shadow lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold">Catálogo</h2>
+      <div id="pos-venta" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={19} />
             <input
               type="search"
               value={busqueda}
               onChange={(event) => setBusqueda(event.target.value)}
-              placeholder="Buscar por nombre o código"
-              className="w-full rounded border px-3 py-2 sm:w-72"
+              placeholder="Buscar producto por nombre o código"
+              className="h-12 w-full rounded-lg border border-gray-200 pl-11 pr-10 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             />
+            {busqueda && (
+              <button type="button" aria-label="Limpiar búsqueda" onClick={() => setBusqueda('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700">
+                <X size={18} />
+              </button>
+            )}
           </div>
 
-          {catalogLoading ? (
-            <p className="py-8 text-center text-gray-500">Cargando catálogo...</p>
-          ) : productos.length === 0 ? (
-            <p className="py-8 text-center text-gray-500">
-              No hay productos activos con registros de inventario.
-            </p>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {productos.map((producto) => (
-                <article
-                  key={producto.inventory_id}
-                  className="rounded border p-4"
-                >
-                  <p className="text-xs text-gray-500">{producto.product_code}</p>
-                  <h3 className="mt-1 font-medium">{producto.name}</h3>
-                  <p className="mt-2 font-semibold">
-                    {moneda(producto.selling_price)}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Disponibles: {producto.available_quantity}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => agregarProducto(producto)}
-                    disabled={producto.available_quantity < 1 || !caja}
-                    className="mt-3 w-full rounded bg-blue-600 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Agregar
-                  </button>
-                </article>
-              ))}
+          {busqueda && (
+            <div className="mt-3 rounded-lg border border-gray-100">
+              {catalogLoading ? (
+                <p className="px-4 py-3 text-sm text-gray-500">Buscando productos...</p>
+              ) : productos.length === 0 ? (
+                <p className="px-4 py-3 text-sm text-gray-500">No se encontraron productos.</p>
+              ) : (
+                <div className="divide-y">
+                  {productos.slice(0, 8).map((producto) => (
+                    <button
+                      key={producto.inventory_id}
+                      type="button"
+                      onClick={() => agregarProducto(producto)}
+                      disabled={producto.available_quantity < 1 || !caja}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{producto.name}</p>
+                        <p className="text-xs text-gray-500">{producto.product_code} · {producto.available_quantity} disponibles</p>
+                      </div>
+                      <span className="font-semibold text-blue-700">{moneda(producto.selling_price)}</span>
+                      <Plus size={18} className="text-blue-600" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {!catalogLoading && productos.length < totalProductos && (
-            <button
-              type="button"
-              onClick={() =>
-                void cargarCatalogo(paginaCatalogo + 1, busqueda, true)
-              }
-              className="rounded border px-4 py-2"
-            >
-              Cargar más productos
-            </button>
-          )}
-        </section>
-
-        <section className="h-fit rounded-lg bg-white p-5 shadow">
-          <h2 className="mb-4 text-xl font-semibold">Venta actual</h2>
-          <form onSubmit={procesarVenta} className="space-y-4">
-            <label className="block text-sm">
-              ID de cliente (opcional)
-              <input
-                type="text"
-                value={clienteId}
-                onChange={(event) => setClienteId(event.target.value)}
-                placeholder="UUID del cliente"
-                className="mt-1 w-full rounded border px-3 py-2"
-              />
-            </label>
-
+          <div className="mt-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-semibold text-gray-900">Productos de la venta</h2>
+              {carrito.length > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">{carrito.length} producto(s)</span>}
+            </div>
             {carrito.length === 0 ? (
-              <p className="rounded bg-gray-50 p-4 text-center text-gray-500">
-                El carrito está vacío.
-              </p>
+              <div className="rounded-lg border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500">
+                Los productos seleccionados aparecerán aquí.
+              </div>
             ) : (
-              <ul className="divide-y">
+              <ul className="divide-y rounded-lg border border-gray-100">
                 {carrito.map((item) => (
-                  <li
-                    key={item.inventory_id}
-                    className="flex items-center gap-2 py-3"
-                  >
+                  <li key={item.inventory_id} className="flex items-center gap-3 px-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{item.name}</p>
-                      <p className="text-xs text-gray-600">
-                        {moneda(item.selling_price)} c/u
-                      </p>
+                      <p className="text-xs text-gray-500">{item.product_code} · {moneda(item.selling_price)} c/u</p>
                     </div>
-                    <input
-                      aria-label={`Cantidad de ${item.name}`}
-                      type="number"
-                      min="1"
-                      max={item.available_quantity}
-                      value={item.quantity}
-                      onChange={(event) =>
-                        actualizarCantidad(
-                          item.inventory_id,
-                          Number(event.target.value)
-                        )
-                      }
-                      className="w-16 rounded border px-2 py-1"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${item.name}`}
-                      onClick={() =>
-                        setCarrito((current) =>
-                          current.filter(
-                            (currentItem) =>
-                              currentItem.inventory_id !== item.inventory_id
-                          )
-                        )
-                      }
-                      className="px-2 text-red-600"
-                    >
-                      Quitar
-                    </button>
+                    <div className="flex items-center rounded-md border border-gray-200">
+                      <button type="button" aria-label={`Disminuir ${item.name}`} onClick={() => actualizarCantidad(item.inventory_id, item.quantity - 1)} className="p-2 text-gray-600"><Minus size={14} /></button>
+                      <input aria-label={`Cantidad de ${item.name}`} type="number" min="1" max={item.available_quantity} value={item.quantity} onChange={(event) => actualizarCantidad(item.inventory_id, Number(event.target.value))} className="w-12 border-x py-1 text-center text-sm" />
+                      <button type="button" aria-label={`Aumentar ${item.name}`} onClick={() => actualizarCantidad(item.inventory_id, item.quantity + 1)} className="p-2 text-gray-600"><Plus size={14} /></button>
+                    </div>
+                    <button type="button" aria-label={`Quitar ${item.name}`} onClick={() => setCarrito((current) => current.filter((currentItem) => currentItem.inventory_id !== item.inventory_id))} className="rounded p-2 text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
                   </li>
                 ))}
               </ul>
             )}
+          </div>
+        </section>
 
-            <div className="flex justify-between border-t pt-3 text-lg font-bold">
-              <span>Total estimado</span>
-              <span>{moneda(total)}</span>
+        <section className="h-fit rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="mb-4 text-xl font-semibold">Venta actual</h2>
+          <form onSubmit={procesarVenta} className="space-y-4">
+            <div className="relative">
+              <label className="mb-1 block text-sm font-medium">Cliente <span className="font-normal text-gray-400">(opcional)</span></label>
+              <div className="relative">
+                <UserRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                <input
+                  type="text"
+                  value={clienteNombre}
+                  onFocus={() => setClienteSearchOpen(true)}
+                  onChange={(event) => { setClienteNombre(event.target.value); setClienteId(''); setClienteSearchOpen(true); }}
+                  placeholder="Buscar cliente"
+                  className="h-11 w-full rounded-lg border border-gray-200 pl-10 pr-9 text-sm outline-none focus:border-blue-500"
+                />
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              </div>
+              {clienteSearchOpen && (
+                <div className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                  {clienteLoading ? (
+                    <p className="px-3 py-2 text-sm text-gray-500">Buscando clientes...</p>
+                  ) : clientes.length === 0 ? (
+                    <p className="px-3 py-2 text-sm text-gray-500">No hay coincidencias.</p>
+                  ) : (
+                    clientes.map((cliente) => (
+                      <button key={cliente.id} type="button" onClick={() => { setClienteId(cliente.id ?? ''); setClienteNombre(cliente.nombre); setClienteSearchOpen(false); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50">
+                        <span className="block font-medium">{cliente.nombre}</span>
+                        <span className="text-xs text-gray-500">{cliente.telefono || cliente.email}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
-            <label className="block text-sm">
+            <div className="rounded-lg bg-slate-900 px-4 py-5 text-white">
+              <p className="text-sm text-slate-300">Total estimado</p>
+              <p className="mt-1 text-3xl font-bold">{moneda(total)}</p>
+            </div>
+
+            <label className="block text-sm font-medium">
               Método de pago
-              <select
-                value={metodoPago}
-                onChange={(event) =>
-                  setMetodoPago(event.target.value as typeof metodoPago)
-                }
-                className="mt-1 w-full rounded border px-3 py-2"
-              >
+              <select value={metodoPago} onChange={(event) => setMetodoPago(event.target.value as typeof metodoPago)} className="mt-1 h-11 w-full rounded-lg border border-gray-200 px-3">
                 <option value="efectivo">Efectivo</option>
                 <option value="tarjeta">Tarjeta</option>
                 <option value="cheque">Cheque</option>
@@ -567,43 +607,25 @@ export default function POSPage() {
 
             {metodoPago === 'efectivo' && (
               <>
-                <label className="block text-sm">
+                <label className="block text-sm font-medium">
                   Efectivo recibido
-                  <input
-                    type="number"
-                    min={total}
-                    step="0.01"
-                    required
-                    value={efectivoRecibido}
-                    onChange={(event) =>
-                      setEfectivoRecibido(event.target.value)
-                    }
-                    className="mt-1 w-full rounded border px-3 py-2"
-                  />
+                  <input type="number" min={total} step="0.01" required value={efectivoRecibido} onChange={(event) => setEfectivoRecibido(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-gray-200 px-3" />
                 </label>
-                <p className="flex justify-between text-sm">
+                <p className="flex justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm">
                   <span>Cambio estimado</span>
-                  <span>{moneda(Math.max(0, recibido - total))}</span>
+                  <span className="font-semibold">{moneda(Math.max(0, recibido - total))}</span>
                 </p>
               </>
             )}
 
-            <p className="text-xs text-gray-500">
-              Solo las ventas en efectivo registran un movimiento en caja. El
-              precio y la existencia se vuelven a validar al confirmar.
-            </p>
-            <button
-              type="submit"
-              disabled={!caja || carrito.length === 0 || savingSale}
-              className="w-full rounded bg-green-600 px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            <button type="submit" disabled={!caja || carrito.length === 0 || savingSale} className="h-12 w-full rounded-lg bg-green-600 px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
               {savingSale ? 'Procesando...' : 'Procesar venta'}
             </button>
           </form>
         </section>
       </div>
 
-      <section className="overflow-hidden rounded-lg bg-white shadow">
+      <section id="pos-ventas-recientes" className="overflow-hidden rounded-lg bg-white shadow">
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
           <h2 className="text-xl font-semibold">Ventas recientes</h2>
           <div className="grid gap-3 sm:grid-cols-2">
