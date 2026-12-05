@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, Settings, User as UserIcon, Menu, X } from 'lucide-react';
 import { authService } from '@/lib/services/auth/authService';
 import { modulesService } from '@/lib/services/modules/modulesService';
@@ -28,6 +28,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const isReceiptPage = usePathname().startsWith('/dashboard/pos/comprobante/');
   const { user, setUser, isLoading } = useAuthStore();
   const { setModules, setUserModules } = useModuleStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -98,17 +99,17 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className={`flex h-screen bg-gray-50 ${isReceiptPage ? 'pos-receipt-layout' : ''}`}>
       {isMobileMenuOpen && (
         <button
           type="button"
           aria-label="Cerrar menú"
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          className={`fixed inset-0 z-40 bg-black/40 md:hidden ${isReceiptPage ? 'pos-receipt-hide' : ''}`}
           onClick={() => setIsMobileMenuOpen(false)}
         />
       )}
       <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-gray-900 text-white transition-transform md:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-gray-900 text-white transition-transform md:hidden ${isReceiptPage ? 'pos-receipt-hide' : ''} ${
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -118,15 +119,15 @@ export default function DashboardLayout({
       <div
         className={`${
           isSidebarOpen ? 'w-64' : 'w-20'
-        } bg-gray-900 text-white transition-all duration-300 hidden md:flex flex-col`}
+        } bg-gray-900 text-white transition-all duration-300 hidden md:flex flex-col ${isReceiptPage ? 'pos-receipt-hide' : ''}`}
       >
         <Sidebar collapsed={!isSidebarOpen} />
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className={`flex-1 flex flex-col overflow-hidden ${isReceiptPage ? 'pos-receipt-content' : ''}`}>
         {/* Header */}
-        <header className="bg-white border-b border-gray-200 px-3 py-3 sm:px-4 flex justify-between items-center">
+        <header className={`bg-white border-b border-gray-200 px-3 py-3 sm:px-4 flex justify-between items-center ${isReceiptPage ? 'pos-receipt-hide' : ''}`}>
           <div className="flex items-center gap-4">
             <Tooltip label="Abrir o cerrar el menú" align="left">
               <button
@@ -200,9 +201,11 @@ export default function DashboardLayout({
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-4">
+        <main className={`flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-4 ${isReceiptPage ? 'pos-receipt-content' : ''}`}>
           <div className="max-w-7xl mx-auto">
-            <Breadcrumbs />
+            <div className={isReceiptPage ? 'pos-receipt-hide' : undefined}>
+              <Breadcrumbs />
+            </div>
             {children}
           </div>
         </main>

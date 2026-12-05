@@ -2,29 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-
-interface ComprobanteItem {
-  name: string;
-  code: string;
-  quantity: number;
-  unitPrice: number;
-  subtotal: number;
-}
-
-interface Comprobante {
-  transaction: {
-    id: string;
-    numero_transaccion: string;
-    monto_total: number | string;
-    metodo_pago: string;
-    created_at: string;
-  };
-  customerName: string;
-  paymentMethod: string;
-  amountPaid: number;
-  change: number;
-  items: ComprobanteItem[];
-}
+import type { SaleReceipt } from '@/lib/services/pos/receipt';
 
 function moneda(value: number | string) {
   return `$${Number(value).toFixed(2)}`;
@@ -33,46 +11,32 @@ function moneda(value: number | string) {
 export default function ComprobantePage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [comprobante, setComprobante] = useState<Comprobante | null>(null);
+  const [comprobante, setComprobante] = useState<SaleReceipt | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
-    try {
-      const stored = window.sessionStorage.getItem(`pos-comprobante-${params.id}`);
-      if (stored) {
-        if (active) setComprobante(JSON.parse(stored) as Comprobante);
-        return;
-      }
-
-      const response = await fetch('/api/pos?page=1&limit=100');
-      if (response.ok) {
-        const sales = await response.json() as Array<{
-          id: string;
-          numero_transaccion: string;
-          cliente_id: string | null;
-          monto_total: number | string;
-          metodo_pago: string;
-          created_at: string;
-        }>;
-        const sale = sales.find((item) => item.id === params.id);
-        if (sale && active) {
-          setComprobante({
-            transaction: sale,
-            customerName: sale.cliente_id ?? 'Público general',
-            paymentMethod: sale.metodo_pago,
-            amountPaid: Number(sale.monto_total),
-            change: 0,
-            items: [],
-          });
-        }
-      }
-    } catch {
+      setLoading(true);
+      setError('');
       setComprobante(null);
-    } finally {
-      if (active) setLoading(false);
-    }
+      try {
+        const response = await fetch(`/api/pos/${encodeURIComponent(params.id)}`, { cache: 'no-store' });
+        const data: unknown = await response.json();
+        if (!response.ok) {
+          const message = typeof data === 'object' && data !== null &&
+            'error' in data && typeof data.error === 'string'
+            ? data.error
+            : 'No se pudo cargar el comprobante.';
+          throw new Error(message);
+        }
+        if (active) setComprobante(data as SaleReceipt);
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'No se pudo cargar el comprobante.');
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     void load();
     return () => {
@@ -88,7 +52,7 @@ export default function ComprobantePage() {
     return (
       <div className="p-6">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-800">
-          No hay datos detallados de este comprobante en esta sesión.
+          {error || 'No se pudo cargar el comprobante.'}
         </div>
         <button
           type="button"
@@ -127,7 +91,7 @@ export default function ComprobantePage() {
           </thead>
           <tbody>
             {comprobante.items.map((item) => (
-              <tr key={`${item.code}-${item.name}`} className="border-b">
+              <tr key={item.id} className="border-b">
                 <td className="py-2">
                   <p className="font-medium">{item.name}</p>
                   <p className="text-xs text-gray-500">{item.code}</p>
@@ -162,7 +126,7 @@ export default function ComprobantePage() {
           </p>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2 print:hidden">
+        <div className="pos-receipt-hide mt-6 flex flex-wrap gap-2 print:hidden">
           <button
             type="button"
             onClick={() => window.print()}
