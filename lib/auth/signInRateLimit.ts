@@ -29,8 +29,17 @@ export function signInClientKey(
     const version = ip ? isIP(ip) : 0;
     if (!ip || !version) return null;
     client = version === 6 ? new URL(`http://[${ip}]`).hostname : ip;
-  } else if (isProduction) {
-    return null;
+  } else {
+    const host = headers.get('host')?.toLowerCase().split(':')[0].replace(/^\[/, '').replace(/\]$/, '');
+    const origin = headers.get('origin')?.toLowerCase();
+    const isLoopback =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      origin?.startsWith('http://localhost:') === true ||
+      origin?.startsWith('http://127.0.0.1:') === true ||
+      origin?.startsWith('http://[::1]:') === true;
+    if (!isLoopback && isProduction) return null;
   }
 
   return createHmac('sha256', secret).update(client).digest('hex');

@@ -247,6 +247,51 @@
         }
       }
     },
+    "/api/debug/check-admin": {
+      "get": { "tags": ["Debug"], "summary": "Check admin configuration", "operationId": "checkAdminConfiguration", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/debug/check-users": {
+      "get": { "tags": ["Debug"], "summary": "Check configured users", "operationId": "checkConfiguredUsers", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/debug/grant-permissions": {
+      "get": { "tags": ["Debug"], "summary": "Verify service-role permissions", "operationId": "verifyServiceRolePermissions", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/debug/test-proveedores": {
+      "get": { "tags": ["Debug"], "summary": "Test supplier table access", "operationId": "testSupplierTableAccess", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/debug/test-query": {
+      "get": { "tags": ["Debug"], "summary": "Test a database query", "operationId": "testDatabaseQuery", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/setup/check-rls": {
+      "get": { "tags": ["Setup"], "summary": "Check RLS configuration", "operationId": "checkRlsConfiguration", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/setup/create-admin": {
+      "get": { "tags": ["Setup"], "summary": "Inspect admin setup state", "operationId": "inspectAdminSetup", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } },
+      "post": { "tags": ["Setup"], "summary": "Create the configured admin", "operationId": "createConfiguredAdmin", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/setup/disable-rls": {
+      "get": { "tags": ["Setup"], "summary": "Check or disable RLS setup", "operationId": "disableSetupRls", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/setup/fix-permissions": {
+      "post": { "tags": ["Setup"], "summary": "Apply setup permission fixes", "operationId": "applySetupPermissionFixes", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/setup/manual": {
+      "get": { "tags": ["Setup"], "summary": "Get manual setup instructions", "operationId": "getManualSetupInstructions", "responses": { "200": { "$ref": "#/components/responses/OkObject" }, "500": { "$ref": "#/components/responses/ServerError" } } }
+    },
+    "/api/auth/login-lookup": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Resolve a username to an account email",
+        "operationId": "resolveLoginUsername",
+        "description": "Used by the username sign-in flow.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
     "/api/admin/audit": {
       "get": {
         "tags": ["Admin"],
@@ -257,6 +302,18 @@
           "200": { "$ref": "#/components/responses/OkObject" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/admin/disable-rls": {
+      "get": {
+        "tags": ["Admin", "Setup"],
+        "summary": "Disable RLS on user profiles",
+        "operationId": "disableUserProfilesRls",
+        "description": "Administrative setup endpoint for the user_profiles table.",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
           "500": { "$ref": "#/components/responses/ServerError" }
         }
       }
