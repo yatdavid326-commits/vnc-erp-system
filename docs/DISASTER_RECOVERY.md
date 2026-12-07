@@ -33,13 +33,44 @@ Eliminar el archivo descifrado al finalizar.
 
 ## Restauración aislada
 
-Crear una base PostgreSQL nueva y vacía. Restaurar sin propiedad ni ACL:
+**Limitación importante:** los respaldos actuales se crean con `--no-acl`; no
+contienen los permisos de acceso. La restauración siguiente tampoco los aplica y no
+deja por sí sola el ERP listo para uso. Si la base de origen deja de estar disponible,
+no es posible reconstruir sus permisos históricos a partir de este respaldo.
+
+Crear una base PostgreSQL nueva y vacía en un proyecto temporal. Confirmar su
+identificador y conexión antes de continuar; nunca usar la conexión de operaciones
+ni de mejoras. Restaurar sin propiedad ni ACL:
 
 ```powershell
 pg_restore --clean --if-exists --no-owner --no-acl `
   --dbname="$env:DR_DATABASE_CONNECTION_STRING" `
   .\vnc-erp.dump
 ```
+
+Este comando es una referencia general de PostgreSQL, no una restauración integral
+validada de un proyecto Supabase administrado. Los esquemas y roles administrados
+pueden requerir un procedimiento específico y permisos no disponibles para `postgres`.
+No omitir errores ni considerar la recuperación completa sin comprobarlos.
+
+La prueba aislada realizada restauró `public` y los registros necesarios de usuarios,
+identidades y factores MFA, pero no restauró sesiones ni todos los componentes de
+Auth. La presencia de usuarios y factores no demuestra que el inicio de sesión o MFA
+funcionen; ambos deben probarse en el entorno aislado sin compartir contraseñas ni
+códigos. Las claves de cifrado administradas por Supabase pueden requerir una
+recuperación independiente.
+
+Si el origen todavía está disponible, se pueden comparar y reconstruir los permisos
+actuales en el destino aislado, pero estos no necesariamente coinciden con los del
+momento del respaldo. Validar permisos de esquema, tablas, columnas, funciones y
+permisos por defecto antes de usarlo. Los permisos por defecto del rol administrado
+`supabase_admin` no pudieron restaurarse con el rol `postgres` en la prueba aislada;
+requieren un procedimiento compatible con Supabase. No ampliar permisos para eludir
+esta limitación.
+
+El dump no incluye el contenido de archivos de Supabase Storage. Se debe respaldar
+y restaurar esos bytes por separado, junto con sus metadatos y políticas, y probar
+su recuperación antes de depender de Storage.
 
 Configurar únicamente las variables necesarias para apuntar una instancia de prueba al
 entorno de recuperación. No usar la llave de servicio ni credenciales de producción en
