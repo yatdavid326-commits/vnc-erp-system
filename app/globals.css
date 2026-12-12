@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+@media print {
+  .pos-receipt-layout {
+    display: block;
+    height: auto;
+  }
+
+  .pos-receipt-hide {
+    display: none !important;
+  }
+
+  .pos-receipt-content {
+    height: auto;
+    overflow: visible !important;
+  }
+
+  main.pos-receipt-content {
+    padding: 0;
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

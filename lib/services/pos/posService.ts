@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/db/supabase';
 import { sanitizePostgrestSearch } from '@/lib/utils/search';
+import { createSaleReceipt } from './receipt';
 
 export interface POSCatalogProduct {
   inventory_id: string;
@@ -119,6 +120,20 @@ function mapCheckoutError(message: string): PosServiceError | null {
 }
 
 export const posService = {
+  async getReceipt(id: string) {
+    const supabase = requireSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('pos_transacciones')
+      .select(
+        'id, numero_transaccion, monto_total, monto_pagado, cambio, metodo_pago, created_at, cliente_id, customer:customers(name), items:pos_items(id, quantity, unit_price, subtotal, inventory:inventory!pos_items_product_id_fkey(products(product_code, name)) )'
+      )
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data ? createSaleReceipt(data) : null;
+  },
+
   async getAll(
     page = 1,
     limit = 50,

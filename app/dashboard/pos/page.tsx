@@ -290,27 +290,6 @@ export default function POSPage() {
       return;
     }
 
-    const comprobante = {
-      transaction: sale,
-      customerName: clienteNombre.trim() || 'Público general',
-      paymentMethod: metodoPago,
-      amountPaid: metodoPago === 'efectivo' ? recibido : Number(sale.monto_total),
-      change: metodoPago === 'efectivo' ? Math.max(0, recibido - total) : 0,
-      items: carrito.map((item) => ({
-        name: item.name,
-        code: item.product_code,
-        quantity: item.quantity,
-        unitPrice: item.selling_price,
-        subtotal: item.selling_price * item.quantity,
-      })),
-    };
-    try {
-      window.sessionStorage.setItem(
-        `pos-comprobante-${sale.id}`,
-        JSON.stringify(comprobante)
-      );
-    } catch {}
-
     setCarrito([]);
     setClienteId('');
     setClienteNombre('');

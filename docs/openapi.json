@@ -1133,6 +1133,20 @@
     },
     "/api/pos/{id}": {
       "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": {
+        "tags": ["POS"],
+        "summary": "Get a complete sale receipt",
+        "description": "Returns the saved payment amounts and item prices. Product and customer names reflect their current records.",
+        "operationId": "getSaleReceipt",
+        "responses": {
+          "200": { "$ref": "#/components/responses/OkObject" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
       "put": {
         "tags": ["POS"],
         "summary": "Update a sale",

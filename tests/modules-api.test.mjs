@@ -35,6 +35,7 @@ test('all data APIs reject requests without an authenticated session', async () 
     '/api/empleados',
     '/api/inventario',
     '/api/pos',
+    '/api/pos/550e8400-e29b-41d4-a716-446655440000',
     '/api/pos/catalog',
     '/api/pos/register',
     '/api/proveedores',
