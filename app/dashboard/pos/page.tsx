@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
@@ -89,10 +90,8 @@ export default function POSPage() {
     'efectivo'
   );
   const [efectivoRecibido, setEfectivoRecibido] = useState('0');
-  const [saldoInicial, setSaldoInicial] = useState('0');
-  const [saldoFinal, setSaldoFinal] = useState('0');
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [savingRegister, setSavingRegister] = useState(false);
+  const [registerLoaded, setRegisterLoaded] = useState(false);
   const [savingSale, setSavingSale] = useState(false);
   const [error, setError] = useState('');
 
@@ -123,7 +122,7 @@ export default function POSPage() {
       .then((register) => {
         if (active) {
           setCaja(register);
-          if (register) setSaldoFinal(String(register.opening_balance));
+          setRegisterLoaded(true);
         }
       })
       .catch((loadError: unknown) => {
@@ -206,45 +205,6 @@ export default function POSPage() {
     );
   };
 
-  const abrirCaja = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError('');
-    setSavingRegister(true);
-    try {
-      const register = await requestJson<CajaAbierta>('/api/pos/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ opening_balance: Number(saldoInicial) }),
-      });
-      setCaja(register);
-      setSaldoFinal(String(register.opening_balance));
-      showToast('Caja abierta correctamente.', 'success');
-    } catch (openError) {
-      setError(openError instanceof Error ? openError.message : 'No se pudo abrir la caja.');
-    } finally {
-      setSavingRegister(false);
-    }
-  };
-
-  const cerrarCaja = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError('');
-    setSavingRegister(true);
-    try {
-      await requestJson<CajaAbierta>('/api/pos/register', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ closing_balance: Number(saldoFinal) }),
-      });
-      setCaja(null);
-      showToast('Caja cerrada correctamente.', 'success');
-    } catch (closeError) {
-      setError(closeError instanceof Error ? closeError.message : 'No se pudo cerrar la caja.');
-    } finally {
-      setSavingRegister(false);
-    }
-  };
-
   const procesarVenta = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
@@ -321,7 +281,8 @@ export default function POSPage() {
           </button>
           {menuOpen && (
             <div className="absolute right-0 z-20 mt-2 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
-              <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/caja'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Gestionar caja</button>
+              <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/pos/caja'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Gestionar caja</button>
+              <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/caja'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Movimientos de caja</button>
               <button type="button" onClick={() => { setMenuOpen(false); document.getElementById('pos-venta')?.scrollIntoView({ behavior: 'smooth' }); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Venta actual</button>
               <button type="button" onClick={() => { setMenuOpen(false); router.push('/dashboard/pos/ventas'); }} className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50">Ventas recientes</button>
               <button type="button" onClick={() => { setMenuOpen(false); setCarrito([]); setClienteId(''); setClienteNombre(''); }} className="block w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50">Limpiar venta</button>
@@ -336,69 +297,13 @@ export default function POSPage() {
         </div>
       )}
 
-      <section id="pos-caja" className="rounded-lg bg-white p-5 shadow">
-        <h2 className="mb-3 text-xl font-semibold">Caja</h2>
-        {caja ? (
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="mr-auto">
-              <p className="font-medium text-green-700">Caja abierta</p>
-              <p className="text-sm text-gray-600">
-                Apertura: {new Date(caja.opened_at).toLocaleString()} · Saldo inicial:{' '}
-                {moneda(caja.opening_balance)}
-              </p>
-            </div>
-            <form onSubmit={cerrarCaja} className="flex flex-wrap items-end gap-2">
-              <label className="text-sm">
-                Efectivo contado al cierre
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  value={saldoFinal}
-                  onChange={(event) => setSaldoFinal(event.target.value)}
-                  className="mt-1 block rounded border px-3 py-2"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={savingRegister}
-                className="rounded bg-gray-700 px-4 py-2 text-white disabled:opacity-50"
-              >
-                Cerrar caja
-              </button>
-            </form>
-          </div>
-        ) : (
-          <form onSubmit={abrirCaja} className="flex flex-wrap items-end gap-3">
-            <div className="mr-auto">
-              <p className="font-medium text-amber-700">No hay una caja abierta</p>
-              <p className="text-sm text-gray-600">
-                Es necesario abrir caja para registrar ventas.
-              </p>
-            </div>
-            <label className="text-sm">
-              Saldo inicial
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                required
-                value={saldoInicial}
-                onChange={(event) => setSaldoInicial(event.target.value)}
-                className="mt-1 block rounded border px-3 py-2"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={savingRegister}
-              className="rounded bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
-            >
-              Abrir caja
-            </button>
-          </form>
-        )}
-      </section>
+      {registerLoaded && !caja && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">
+          No hay una caja abierta. Abre una caja desde{' '}
+          <Link href="/dashboard/pos/caja" className="font-semibold underline">Gestionar caja</Link>{' '}
+          para registrar ventas.
+        </div>
+      )}
 
       <div id="pos-venta" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
