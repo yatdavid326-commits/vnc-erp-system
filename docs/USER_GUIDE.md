@@ -53,7 +53,9 @@ revise los permisos en **Administración → Permisos**.
 
 ## Punto de venta y caja
 
-- Abre una caja antes de registrar movimientos.
+- En Punto de Venta, abre el menú de tres puntos y selecciona **Gestionar caja**.
+  En esa página puedes abrir la caja antes de vender y cerrarla al terminar el turno.
+- **Movimientos de caja** abre por separado el módulo de ingresos y egresos.
 - Selecciona método de pago y cliente cuando corresponda.
 - La venta puede fallar si el inventario cambió; revisa disponibilidad y reintenta.
 - Cierra caja al finalizar el turno y conserva el balance registrado.
